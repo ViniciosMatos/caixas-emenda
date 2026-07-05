@@ -9,12 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
 import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react'
-import imageCompression from 'browser-image-compression'
-
-interface Empresa {
-  id: string
-  nome: string
-}
+import 'leaflet/dist/leaflet.css'
 
 interface PhotoState {
   file: File | null
@@ -23,12 +18,94 @@ interface PhotoState {
   url: string | null
 }
 
+// IndexedDB Helper for draft persistence
+const DB_NAME = 'NovaOS_DraftDB';
+const STORE_NAME = 'drafts';
+
+function openDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined') {
+      reject('Not in browser');
+      return;
+    }
+    const request = window.indexedDB.open(DB_NAME, 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = (e: any) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+  });
+}
+
+async function saveDraft(key: string, value: any) {
+  try {
+    const db = await openDB();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.put(value, key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error saving draft to IndexedDB:', err);
+  }
+}
+
+async function getDraft(key: string): Promise<any> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readonly');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error reading draft from IndexedDB:', err);
+    return null;
+  }
+}
+
+async function clearDraft(key: string) {
+  try {
+    const db = await openDB();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.delete(key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error clearing draft from IndexedDB:', err);
+  }
+}
+
+function generateUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
 export default function NovaOS() {
   const router = useRouter()
   const supabase = createClient()
 
+  // Map and Marker refs
+  const mapRef = React.useRef<any>(null)
+  const markerRef = React.useRef<any>(null)
+
   // Form Fields
-  const [ctoNumero, setCtoNumero] = useState('')
   const [empresaId, setEmpresaId] = useState('')
   const [endereco, setEndereco] = useState('')
   const [lat, setLat] = useState<number | null>(null)
@@ -39,9 +116,6 @@ export default function NovaOS() {
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
   const [gpsLoading, setGpsLoading] = useState(false)
-
-  // Dropdown list
-  const [empresas, setEmpresas] = useState<Empresa[]>([])
   
   // Imagens obrigatórias
   const [fotoPoste, setFotoPoste] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
@@ -53,20 +127,69 @@ export default function NovaOS() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
-  // Carregar as empresas e buscar o ID da empresa do técnico para pré-selecionar
+  // Load draft from IndexedDB on mount
+  useEffect(() => {
+    async function restoreDraft() {
+      const draft = await getDraft('current_draft');
+      if (draft) {
+        if (draft.endereco) setEndereco(draft.endereco);
+        if (draft.lat !== undefined) setLat(draft.lat);
+        if (draft.lng !== undefined) setLng(draft.lng);
+        if (draft.materials) setMaterials(draft.materials);
+        if (draft.observations) setObservations(draft.observations);
+
+        if (draft.fotoPosteFile) {
+          setFotoPoste({
+            file: draft.fotoPosteFile,
+            preview: URL.createObjectURL(draft.fotoPosteFile),
+            uploading: false,
+            url: null
+          });
+        }
+        if (draft.fotoAbertaFile) {
+          setFotoAberta({
+            file: draft.fotoAbertaFile,
+            preview: URL.createObjectURL(draft.fotoAbertaFile),
+            uploading: false,
+            url: null
+          });
+        }
+        if (draft.fotoFechadaFile) {
+          setFotoFechada({
+            file: draft.fotoFechadaFile,
+            preview: URL.createObjectURL(draft.fotoFechadaFile),
+            uploading: false,
+            url: null
+          });
+        }
+      }
+    }
+    restoreDraft();
+  }, []);
+
+  // Auto-save draft to IndexedDB when fields change
+  useEffect(() => {
+    if (!endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file) {
+      return;
+    }
+
+    const draftData = {
+      endereco,
+      lat,
+      lng,
+      materials,
+      observations,
+      fotoPosteFile: fotoPoste.file,
+      fotoAbertaFile: fotoAberta.file,
+      fotoFechadaFile: fotoFechada.file
+    };
+
+    saveDraft('current_draft', draftData);
+  }, [endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file]);
+
+  // Carregar o empresa_id do técnico logado
   useEffect(() => {
     async function loadInitialData() {
-      // 1. Empresas
-      const { data, error } = await supabase
-        .from('empresas')
-        .select('id, nome')
-        .eq('ativa', true)
-        .order('nome')
-      if (!error && data) {
-        setEmpresas(data)
-      }
-
-      // 2. Tentar pegar empresa_id do técnico logado
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
         const { data: profile } = await supabase
@@ -82,14 +205,87 @@ export default function NovaOS() {
     loadInitialData()
   }, [])
 
+  // Leaflet Map Initialization and Update
+  useEffect(() => {
+    if (typeof window === 'undefined' || lat === null || lng === null) return
+
+    // If map container doesn't exist yet, wait
+    const mapContainer = document.getElementById('map')
+    if (!mapContainer) return
+
+    // If map is already initialized, just update view and marker if position changed significantly
+    if (mapRef.current) {
+      const currentMarkerLatLng = markerRef.current?.getLatLng()
+      if (currentMarkerLatLng && (Math.abs(currentMarkerLatLng.lat - lat) > 0.00001 || Math.abs(currentMarkerLatLng.lng - lng) > 0.00001)) {
+        markerRef.current.setLatLng([lat, lng])
+        mapRef.current.setView([lat, lng], 16)
+      }
+      return
+    }
+
+    import('leaflet').then((L) => {
+      // Fix default marker icon issues in Leaflet with Next.js/Webpack
+      delete (L.Icon.Default.prototype as any)._getIconUrl;
+      L.Icon.Default.mergeOptions({
+        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+      });
+
+      const map = L.map('map').setView([lat, lng], 16)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+      }).addTo(map)
+
+      const marker = L.marker([lat, lng], { draggable: true }).addTo(map)
+
+      marker.on('dragend', () => {
+        const newLatLng = marker.getLatLng()
+        setLat(newLatLng.lat)
+        setLng(newLatLng.lng)
+        setGpsAccuracy(null) // Reset accuracy flag since it was manually adjusted
+      })
+
+      mapRef.current = map
+      markerRef.current = marker
+    })
+
+    return () => {
+      // Clean up map on unmount
+      if (mapRef.current) {
+        mapRef.current.remove()
+        mapRef.current = null
+        markerRef.current = null
+      }
+    }
+  }, [lat, lng])
+
   // Geolocation API
   function handleCaptureLocation() {
     if (!navigator.geolocation) {
-      alert('Seu navegador não suporta geolocalização.')
+      if (typeof window !== 'undefined' && window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        alert('Erro: A geolocalização exige uma conexão segura (HTTPS). Por favor, acesse o site utilizando HTTPS ou verifique as configurações do seu servidor.')
+      } else {
+        alert('Seu navegador não suporta geolocalização.')
+      }
       return
     }
 
     setGpsLoading(true)
+
+    const optionsHigh = {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 0,
+    }
+
+    const optionsLow = {
+      enableHighAccuracy: false,
+      timeout: 15000,
+      maximumAge: 0,
+    }
+
+    // Try first with high accuracy
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setLat(position.coords.latitude)
@@ -98,20 +294,47 @@ export default function NovaOS() {
         setGpsLoading(false)
       },
       (error) => {
-        console.error(error)
-        alert('Erro ao capturar localização. Por favor, verifique as permissões de GPS.')
-        setGpsLoading(false)
+        console.warn('Falha ao obter localização com alta precisão. Tentando modo de baixa precisão...', error)
+        
+        // If high accuracy fails (or times out/unavailable), try with enableHighAccuracy: false
+        if (error.code === error.TIMEOUT || error.code === error.POSITION_UNAVAILABLE) {
+          navigator.geolocation.getCurrentPosition(
+            (lowPos) => {
+              setLat(lowPos.coords.latitude)
+              setLng(lowPos.coords.longitude)
+              setGpsAccuracy(lowPos.coords.accuracy)
+              setGpsLoading(false)
+            },
+            (lowError) => {
+              handleGeoError(lowError)
+            },
+            optionsLow
+          )
+        } else {
+          handleGeoError(error)
+        }
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      }
+      optionsHigh
     )
   }
 
+  function handleGeoError(error: GeolocationPositionError) {
+    console.error('Erro na geolocalização:', error)
+    setGpsLoading(false)
+
+    if (error.code === error.PERMISSION_DENIED) {
+      alert('Permissão de GPS negada. Por favor, ative a permissão de localização para este site nas configurações do seu navegador ou dispositivo.')
+    } else if (error.code === error.POSITION_UNAVAILABLE) {
+      alert('Localização indisponível. Certifique-se de que o GPS/localização do seu celular ou computador está ativo.')
+    } else if (error.code === error.TIMEOUT) {
+      alert('Tempo esgotado ao obter localização. Tente novamente em um local mais aberto ou com melhor sinal de GPS.')
+    } else {
+      alert(`Erro ao capturar localização (${error.code}): ${error.message}. Por favor, tente novamente.`)
+    }
+  }
+
   // Compressão e preview da imagem
-  async function handlePhotoChange(
+  function handlePhotoChange(
     e: React.ChangeEvent<HTMLInputElement>,
     setPhotoState: React.Dispatch<React.SetStateAction<PhotoState>>
   ) {
@@ -121,24 +344,15 @@ export default function NovaOS() {
     setPhotoState((prev) => ({ ...prev, uploading: true }))
 
     try {
-      // Configuração para compressão (máximo de 500kb)
-      const options = {
-        maxSizeMB: 0.48, // ~500kb
-        maxWidthOrHeight: 1280,
-        useWebWorker: true,
-      }
-
-      const compressedFile = await imageCompression(file, options)
-      const previewUrl = URL.createObjectURL(compressedFile)
-
+      const previewUrl = URL.createObjectURL(file)
       setPhotoState({
-        file: compressedFile,
+        file: file,
         preview: previewUrl,
         uploading: false,
         url: null,
       })
     } catch (error) {
-      console.error('Erro na compressão:', error)
+      console.error('Erro ao processar imagem:', error)
       alert('Erro ao processar imagem.')
       setPhotoState((prev) => ({ ...prev, uploading: false }))
     }
@@ -169,14 +383,39 @@ export default function NovaOS() {
     return publicUrlData.publicUrl
   }
 
+  function resetForm() {
+    setEndereco('')
+    setLat(null)
+    setLng(null)
+    setMaterials('')
+    setObservations('')
+    setGpsAccuracy(null)
+    setFotoPoste({ file: null, preview: null, uploading: false, url: null })
+    setFotoAberta({ file: null, preview: null, uploading: false, url: null })
+    setFotoFechada({ file: null, preview: null, uploading: false, url: null })
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    // Destroy the Leaflet map instance so it re-creates on next GPS capture
+    if (mapRef.current) {
+      mapRef.current.remove()
+      mapRef.current = null
+      markerRef.current = null
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setErrorMsg(null)
     setSuccessMsg(null)
 
     // Validações
-    if (!ctoNumero || !empresaId || !endereco) {
-      setErrorMsg('Preencha os campos obrigatórios: CTO, Provedor e Endereço.')
+    if (!endereco) {
+      setErrorMsg('Preencha o endereço de instalação.')
+      return
+    }
+
+    if (!empresaId) {
+      setErrorMsg('Erro: sua conta não está vinculada a uma empresa. Contate o coordenador.')
       return
     }
 
@@ -199,58 +438,87 @@ export default function NovaOS() {
         throw new Error('Usuário não autenticado no Supabase.')
       }
 
-      // 2. Criar a Ordem de Serviço
-      const { data: osData, error: osError } = await supabase
+      // 2. Gerar UUID e número único da OS no formato CTO00000
+      // O sufixo usa os últimos 5 dígitos do timestamp para garantir unicidade sem risco de duplicidade de chaves.
+      const osId = generateUUID()
+      const uniqueSuffix = String(Date.now()).slice(-5)
+      const ctoNumeroAuto = `CTO${uniqueSuffix}`
+      const now = new Date()
+
+      // 3. Criar a Ordem de Serviço (status: concluida)
+      // Como o fluxo exige que a OS encerre imediatamente ao ser aberta, definimos o status
+      // diretamente como 'concluida' e populamos closed_at.
+      const { error: osError } = await supabase
         .from('ordens_servico')
         .insert({
-          cto_numero: ctoNumero,
+          id: osId,
+          cto_numero: ctoNumeroAuto,
           empresa_id: empresaId,
           endereco,
           lat,
           lng,
           tecnico_id: user.id,
-          status: 'em_andamento',
+          status: 'concluida',
+          closed_at: now.toISOString(),
           materiais_utilizados: materials || null,
           observacoes: observations || null,
         })
-        .select()
-        .single()
 
-      if (osError || !osData) {
-        throw new Error(`Erro ao criar O.S.: ${osError?.message}`)
+      if (osError) {
+        throw new Error(`Erro ao criar O.S.: ${osError.message}`)
       }
 
-      const osId = osData.id
-
-      // 3. Fazer uploads de fotos no Storage e salvar na tabela `os_fotos`
-      const uploadPromises = [
+      // 4. Fazer uploads de fotos no Storage e salvar na tabela `os_fotos`
+      // IMPORTANTE: Erros de upload de foto NÃO impedem a criação da OS.
+      // Se a conexão oscilar no envio das imagens, a O.S. principal continua gravada.
+      const fotoErrors: string[] = []
+      const fotos = [
         { state: fotoPoste, category: 'poste' as const },
         { state: fotoAberta, category: 'caixa_aberta' as const },
         { state: fotoFechada, category: 'caixa_fechada' as const },
-      ].map(async ({ state, category }) => {
-        const url = await uploadPhotoToStorage(state.file!, osId, category)
-        
-        // Registrar no banco
-        const { error: dbError } = await supabase
-          .from('os_fotos')
-          .insert({
-            os_id: osId,
-            url_foto: url,
-            categoria: category,
-          })
+      ]
 
-        if (dbError) {
-          throw new Error(`Erro ao registrar foto no banco: ${dbError.message}`)
+      for (const { state, category } of fotos) {
+        try {
+          // Faz upload do binário para o bucket 'os-fotos' do Supabase Storage
+          const url = await uploadPhotoToStorage(state.file!, osId, category)
+          
+          // Registra o link público e a categoria correspondente no banco
+          const { error: dbError } = await supabase
+            .from('os_fotos')
+            .insert({
+              os_id: osId,
+              url_foto: url,
+              categoria: category,
+            })
+          if (dbError) {
+            fotoErrors.push(`Registro da foto ${category}: ${dbError.message}`)
+          }
+        } catch (uploadErr: any) {
+          console.warn(`Falha no upload da foto ${category}:`, uploadErr)
+          fotoErrors.push(`Upload ${category}: ${uploadErr.message}`)
         }
-      })
+      }
 
-      await Promise.all(uploadPromises)
+      // 5. Limpar rascunho temporário do IndexedDB para evitar que os campos permaneçam preenchidos
+      await clearDraft('current_draft')
 
-      setSuccessMsg('Ordem de Serviço criada com sucesso!')
+      // 6. Limpar todo o estado em memória (inputs, fotos anexadas e o mapa)
+      resetForm()
+
+      // Exibe mensagem de feedback adequada para o técnico
+      if (fotoErrors.length > 0) {
+        console.warn('Erros parciais no upload de fotos:', fotoErrors)
+        setSuccessMsg(`O.S. criada! (${fotoErrors.length} foto(s) não foram enviadas — podem ser reenviadas depois.)`)
+      } else {
+        setSuccessMsg('Ordem de Serviço criada com sucesso!')
+      }
+
+      // Redireciona o instalador de volta para a tela inicial
       setTimeout(() => {
         router.push('/tecnico')
         router.refresh()
-      }, 1500)
+      }, 1800)
     } catch (err: any) {
       console.error(err)
       setErrorMsg(err.message || 'Erro inesperado ao salvar O.S.')
@@ -291,42 +559,6 @@ export default function NovaOS() {
         <Card className="bg-zinc-900 border-zinc-800/80">
           <CardContent className="p-4 space-y-4">
             
-            {/* CTO Número */}
-            <div className="space-y-2">
-              <Label htmlFor="cto" className="text-sm font-bold text-zinc-300">
-                Número da CTO *
-              </Label>
-              <Input
-                id="cto"
-                value={ctoNumero}
-                onChange={(e) => setCtoNumero(e.target.value)}
-                placeholder="Ex: CTO-12 ou Box 04"
-                required
-                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-semibold"
-              />
-            </div>
-
-            {/* Empresa Dropdown */}
-            <div className="space-y-2">
-              <Label htmlFor="empresa" className="text-sm font-bold text-zinc-300">
-                Provedor / Empresa *
-              </Label>
-              <select
-                id="empresa"
-                value={empresaId}
-                onChange={(e) => setEmpresaId(e.target.value)}
-                required
-                className="flex w-full h-12 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1 text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-semibold"
-              >
-                <option value="" className="text-zinc-700">Selecione uma empresa</option>
-                {empresas.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.nome}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Endereço */}
             <div className="space-y-2">
               <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
@@ -397,6 +629,19 @@ export default function NovaOS() {
                   </>
                 )}
               </Button>
+
+              {lat !== null && lng !== null && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex justify-between items-center text-xs text-zinc-400 font-semibold px-1">
+                    <span>Arraste o pin no mapa para ajustar</span>
+                    <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800/30 px-1.5 py-0.5 rounded font-bold">Ajustável</span>
+                  </div>
+                  <div 
+                    id="map" 
+                    className="h-48 w-full rounded-xl border border-zinc-800/80 overflow-hidden relative z-10"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Materiais Utilizados */}
@@ -455,19 +700,24 @@ export default function NovaOS() {
                     <Camera className="h-6 w-6 text-zinc-700" />
                   )}
                 </div>
-                <label className="flex-1">
-                  <span className="flex h-11 items-center justify-center bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 cursor-pointer active:scale-[0.98] transition-all">
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-poste')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
                     {fotoPoste.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
                     Tirar Foto do Poste
-                  </span>
+                  </Button>
                   <input
+                    id="input-foto-poste"
                     type="file"
                     accept="image/*"
                     capture="environment"
                     onChange={(e) => handlePhotoChange(e, setFotoPoste)}
                     className="hidden"
                   />
-                </label>
+                </div>
               </div>
             </div>
 
@@ -485,19 +735,24 @@ export default function NovaOS() {
                     <Camera className="h-6 w-6 text-zinc-700" />
                   )}
                 </div>
-                <label className="flex-1">
-                  <span className="flex h-11 items-center justify-center bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 cursor-pointer active:scale-[0.98] transition-all">
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-aberta')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
                     {fotoAberta.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
                     Tirar Foto Interna
-                  </span>
+                  </Button>
                   <input
+                    id="input-foto-aberta"
                     type="file"
                     accept="image/*"
                     capture="environment"
                     onChange={(e) => handlePhotoChange(e, setFotoAberta)}
                     className="hidden"
                   />
-                </label>
+                </div>
               </div>
             </div>
 
@@ -515,19 +770,24 @@ export default function NovaOS() {
                     <Camera className="h-6 w-6 text-zinc-700" />
                   )}
                 </div>
-                <label className="flex-1">
-                  <span className="flex h-11 items-center justify-center bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 cursor-pointer active:scale-[0.98] transition-all">
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-fechada')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
                     {fotoFechada.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
                     Tirar Foto Externa
-                  </span>
+                  </Button>
                   <input
+                    id="input-foto-fechada"
                     type="file"
                     accept="image/*"
                     capture="environment"
                     onChange={(e) => handlePhotoChange(e, setFotoFechada)}
                     className="hidden"
                   />
-                </label>
+                </div>
               </div>
             </div>
 

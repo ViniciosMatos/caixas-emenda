@@ -3,40 +3,47 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 
+// Server Action do Next.js executada diretamente no servidor para autenticação de usuários
 export async function login(formData: FormData) {
+  // Extrai as credenciais enviadas via formulário
   const email = formData.get('email') as string
   const password = formData.get('password') as string
 
+  // Validação preliminar dos campos de entrada
   if (!email || !password) {
     return { error: 'Preencha todos os campos.' }
   }
 
+  // Cria o cliente de servidor do Supabase
   const supabase = await createClient()
 
+  // Realiza a autenticação de login utilizando Supabase Auth
   const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
     email,
     password,
   })
 
+  // Se houver algum erro de credenciais (ex: senha incorreta ou usuário inexistente), retorna o erro
   if (authError) {
     return { error: authError.message }
   }
 
-  // Buscar o perfil do usuário para saber qual é o role dele
+  // Busca o perfil do usuário logado na tabela profiles para identificar seu cargo (role)
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', authData.user.id)
     .single()
 
+  // Se não houver perfil cadastrado na tabela de profiles, redireciona por padrão para a área técnica
   if (profileError || !profile) {
-    // Se não houver perfil criado no profiles, assume role padrão 'tecnico'
     redirect('/tecnico')
   }
 
+  // Redireciona o usuário para o layout correto baseado na role atribuída
   if (profile.role === 'tecnico') {
-    redirect('/tecnico')
+    redirect('/tecnico') // Técnico vai para o painel móvel
   } else {
-    redirect('/coordenador')
+    redirect('/coordenador') // Coordenadores/Admins vão para o painel administrativo desktop
   }
 }

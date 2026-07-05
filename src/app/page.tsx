@@ -8,18 +8,24 @@ import { Button } from '@/components/ui/button'
 import { login } from './login-actions'
 import { AlertCircle, Lock, Mail, Wrench } from 'lucide-react'
 
+// Componente do lado do cliente para renderizar a página de login principal do SaaS
 export default function LoginPage() {
+  // Estados locais para acompanhar mensagens de erro de autenticação e controle de carregamento (loading)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
+  // Manipulador de submissão do formulário de login
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
     setLoading(true)
 
+    // Agrupa os dados preenchidos no formulário (email e senha)
     const formData = new FormData(event.currentTarget)
     try {
+      // Executa a Server Action de login
       const response = await login(formData)
+      // Se houver retorno contendo erro, atualiza o estado local para exibi-lo
       if (response && 'error' in response && response.error) {
         setError(response.error)
       }
