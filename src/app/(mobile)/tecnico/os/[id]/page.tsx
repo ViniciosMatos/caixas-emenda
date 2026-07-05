@@ -304,7 +304,7 @@ export default function DetalhesOS() {
               <div key={foto.id} className="relative aspect-square rounded-lg bg-zinc-950 border border-zinc-800 overflow-hidden group">
                 <img src={foto.url_foto} alt={foto.categoria} className="h-full w-full object-cover" />
                 <div className="absolute bottom-0 left-0 right-0 bg-black/75 px-1 py-0.5 text-[8px] font-bold text-center text-zinc-400 capitalize truncate">
-                  {foto.categoria.replace('_', ' ')}
+                  {foto.categoria === 'contexto' ? 'potência da caixa' : foto.categoria.replace('_', ' ')}
                 </div>
               </div>
             ))}

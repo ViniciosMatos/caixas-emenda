@@ -97,6 +97,63 @@ function generateUUID(): string {
   });
 }
 
+function compressImage(file: File, maxWidth = 1280, maxHeight = 1280, quality = 0.8): Promise<File> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const compressedFile = new File([blob], file.name, {
+              type: 'image/jpeg',
+              lastModified: Date.now(),
+            });
+            resolve(compressedFile);
+          },
+          'image/jpeg',
+          quality
+        );
+      };
+      img.onerror = (err) => reject(err);
+    };
+    reader.onerror = (err) => reject(err);
+  });
+}
+
+
 export default function NovaOS() {
   const router = useRouter()
   const supabase = createClient()
@@ -121,6 +178,7 @@ export default function NovaOS() {
   const [fotoPoste, setFotoPoste] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoAberta, setFotoAberta] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoFechada, setFotoFechada] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoContexto, setFotoContexto] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
 
   // Status de submissão do formulário
   const [submitting, setSubmitting] = useState(false)
@@ -162,6 +220,14 @@ export default function NovaOS() {
             url: null
           });
         }
+        if (draft.fotoContextoFile) {
+          setFotoContexto({
+            file: draft.fotoContextoFile,
+            preview: URL.createObjectURL(draft.fotoContextoFile),
+            uploading: false,
+            url: null
+          });
+        }
       }
     }
     restoreDraft();
@@ -169,7 +235,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file) {
+    if (!endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
       return;
     }
 
@@ -181,11 +247,12 @@ export default function NovaOS() {
       observations,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
-      fotoFechadaFile: fotoFechada.file
+      fotoFechadaFile: fotoFechada.file,
+      fotoContextoFile: fotoContexto.file
     };
 
     saveDraft('current_draft', draftData);
-  }, [endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file]);
+  }, [endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
 
   // Carregar o empresa_id do técnico logado
   useEffect(() => {
@@ -334,7 +401,7 @@ export default function NovaOS() {
   }
 
   // Compressão e preview da imagem
-  function handlePhotoChange(
+  async function handlePhotoChange(
     e: React.ChangeEvent<HTMLInputElement>,
     setPhotoState: React.Dispatch<React.SetStateAction<PhotoState>>
   ) {
@@ -344,9 +411,10 @@ export default function NovaOS() {
     setPhotoState((prev) => ({ ...prev, uploading: true }))
 
     try {
-      const previewUrl = URL.createObjectURL(file)
+      const compressedFile = await compressImage(file, 1280, 1280, 0.8)
+      const previewUrl = URL.createObjectURL(compressedFile)
       setPhotoState({
-        file: file,
+        file: compressedFile,
         preview: previewUrl,
         uploading: false,
         url: null,
@@ -393,6 +461,7 @@ export default function NovaOS() {
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
     setFotoAberta({ file: null, preview: null, uploading: false, url: null })
     setFotoFechada({ file: null, preview: null, uploading: false, url: null })
+    setFotoContexto({ file: null, preview: null, uploading: false, url: null })
     setErrorMsg(null)
     setSuccessMsg(null)
     // Destroy the Leaflet map instance so it re-creates on next GPS capture
@@ -424,8 +493,8 @@ export default function NovaOS() {
       return
     }
 
-    if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file) {
-      setErrorMsg('Todas as 3 fotos (Poste, Caixa Aberta e Caixa Fechada) são obrigatórias.')
+    if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file || !fotoContexto.file) {
+      setErrorMsg('Todas as 4 fotos (Poste, Caixa Aberta, Caixa Fechada e Potência da Caixa) são obrigatórias.')
       return
     }
 
@@ -476,6 +545,7 @@ export default function NovaOS() {
         { state: fotoPoste, category: 'poste' as const },
         { state: fotoAberta, category: 'caixa_aberta' as const },
         { state: fotoFechada, category: 'caixa_fechada' as const },
+        { state: fotoContexto, category: 'contexto' as const },
       ]
 
       for (const { state, category } of fotos) {
@@ -757,7 +827,7 @@ export default function NovaOS() {
             </div>
 
             {/* Foto 3: Caixa Fechada */}
-            <div className="space-y-2">
+            <div className="space-y-2 border-b border-zinc-850 pb-4">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-bold text-zinc-300">3. Foto da Caixa Fechada (Identificação) *</Label>
                 {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
@@ -785,6 +855,41 @@ export default function NovaOS() {
                     accept="image/*"
                     capture="environment"
                     onChange={(e) => handlePhotoChange(e, setFotoFechada)}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Foto 4: Potência da Caixa */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">4. Foto da Potência da Caixa *</Label>
+                {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+              </div>
+              <div className="flex gap-3 items-center">
+                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                  {fotoContexto.preview ? (
+                    <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-6 w-6 text-zinc-700" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-contexto')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
+                    {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                    Tirar Foto da Potência
+                  </Button>
+                  <input
+                    id="input-foto-contexto"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handlePhotoChange(e, setFotoContexto)}
                     className="hidden"
                   />
                 </div>
