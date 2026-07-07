@@ -13,6 +13,7 @@ import { MapPin, Calendar, Wrench, CheckCircle, AlertTriangle, ArrowLeft, Loader
 interface OSDetails {
   id: string
   cto_numero: string
+  os_numero: string
   endereco: string
   lat: number | null
   lng: number | null
@@ -207,8 +208,13 @@ export default function DetalhesOS() {
       <Card className="bg-zinc-900 border-zinc-800/80">
         <CardContent className="p-4 space-y-4">
           <div>
-            <h2 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">CTO Referência</h2>
-            <p className="text-2xl font-black text-white">#{os.cto_numero}</p>
+            <h2 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</h2>
+            <p className="text-2xl font-black text-white">OS #{os.os_numero}</p>
+          </div>
+
+          <div className="border-t border-zinc-850 pt-3">
+            <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Número da CTO</h3>
+            <p className="text-lg font-bold text-cyan-400">CTO {os.cto_numero}</p>
           </div>
 
           <div className="border-t border-zinc-850 pt-3">

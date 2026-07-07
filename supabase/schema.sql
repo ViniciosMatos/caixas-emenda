@@ -37,6 +37,7 @@ CREATE TABLE profiles (
 CREATE TABLE ordens_servico (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   cto_numero TEXT NOT NULL,
+  os_numero TEXT,
   endereco TEXT NOT NULL,
   lat FLOAT8,
   lng FLOAT8,

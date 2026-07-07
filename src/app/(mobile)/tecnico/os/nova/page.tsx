@@ -164,6 +164,7 @@ export default function NovaOS() {
 
   // Form Fields
   const [empresaId, setEmpresaId] = useState('')
+  const [ctoNumero, setCtoNumero] = useState('')
   const [endereco, setEndereco] = useState('')
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
@@ -190,6 +191,7 @@ export default function NovaOS() {
     async function restoreDraft() {
       const draft = await getDraft('current_draft');
       if (draft) {
+        if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
         if (draft.endereco) setEndereco(draft.endereco);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
@@ -235,11 +237,12 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
+    if (!ctoNumero && !endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
       return;
     }
 
     const draftData = {
+      ctoNumero,
       endereco,
       lat,
       lng,
@@ -252,7 +255,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
+  }, [ctoNumero, endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
 
   // Carregar o empresa_id do técnico logado
   useEffect(() => {
@@ -452,6 +455,7 @@ export default function NovaOS() {
   }
 
   function resetForm() {
+    setCtoNumero('')
     setEndereco('')
     setLat(null)
     setLng(null)
@@ -478,6 +482,11 @@ export default function NovaOS() {
     setSuccessMsg(null)
 
     // Validações
+    if (!ctoNumero || !Number.isInteger(Number(ctoNumero)) || Number(ctoNumero) <= 0) {
+      setErrorMsg('Informe o número da CTO (apenas números inteiros positivos).')
+      return
+    }
+
     if (!endereco) {
       setErrorMsg('Preencha o endereço de instalação.')
       return
@@ -507,11 +516,11 @@ export default function NovaOS() {
         throw new Error('Usuário não autenticado no Supabase.')
       }
 
-      // 2. Gerar UUID e número único da OS no formato CTO00000
-      // O sufixo usa os últimos 5 dígitos do timestamp para garantir unicidade sem risco de duplicidade de chaves.
+      // 2. Gerar UUID e número sequencial da OS (apenas dígitos)
+      // O os_numero usa os últimos 5 dígitos do timestamp para garantir unicidade.
+      // O cto_numero agora é digitado manualmente pelo técnico (número inteiro da caixa).
       const osId = generateUUID()
-      const uniqueSuffix = String(Date.now()).slice(-5)
-      const ctoNumeroAuto = `CTO${uniqueSuffix}`
+      const osNumeroAuto = String(Date.now()).slice(-5)
       const now = new Date()
 
       // 3. Criar a Ordem de Serviço (status: concluida)
@@ -521,7 +530,8 @@ export default function NovaOS() {
         .from('ordens_servico')
         .insert({
           id: osId,
-          cto_numero: ctoNumeroAuto,
+          cto_numero: ctoNumero.trim(),
+          os_numero: osNumeroAuto,
           empresa_id: empresaId,
           endereco,
           lat,
@@ -628,6 +638,31 @@ export default function NovaOS() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <Card className="bg-zinc-900 border-zinc-800/80">
           <CardContent className="p-4 space-y-4">
+
+            {/* Número da CTO (manual) */}
+            <div className="space-y-2">
+              <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
+                Número da CTO *
+              </Label>
+              <Input
+                id="cto_numero"
+                type="number"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                min="1"
+                step="1"
+                value={ctoNumero}
+                onChange={(e) => {
+                  // Aceitar apenas dígitos inteiros
+                  const val = e.target.value.replace(/[^0-9]/g, '')
+                  setCtoNumero(val)
+                }}
+                placeholder="Ex: 25 ou 148"
+                required
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+              <p className="text-[11px] text-zinc-500">Informe o número inteiro da caixa (CTO).</p>
+            </div>
             
             {/* Endereço */}
             <div className="space-y-2">

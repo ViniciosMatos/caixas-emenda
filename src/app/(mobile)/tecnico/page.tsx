@@ -14,6 +14,7 @@ interface Profile {
 interface OS {
   id: string
   cto_numero: string
+  os_numero: string
   endereco: string
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
@@ -60,7 +61,7 @@ export default function TecnicoDashboard() {
         // Como o fluxo atual encerra a OS no momento da criação, listamos apenas as finalizadas.
         const { data: osConcluidasData, error: osConcluidasError } = await supabase
           .from('ordens_servico')
-          .select('id, cto_numero, endereco, status, created_at, closed_at')
+          .select('id, cto_numero, os_numero, endereco, status, created_at, closed_at')
           .eq('tecnico_id', user.id)
           .eq('status', 'concluida')
           .order('created_at', { ascending: false })
@@ -152,7 +153,8 @@ export default function TecnicoDashboard() {
                 <Card className="bg-zinc-900 border-zinc-800/80 hover:border-emerald-500/40 transition-all duration-300 active:scale-[0.98] cursor-pointer">
                   <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-black text-base text-white">{os.cto_numero}</span>
+                      <span className="font-black text-base text-white">OS #{os.os_numero}</span>
+                      <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md">CTO {os.cto_numero}</span>
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       Concluída
@@ -186,7 +188,10 @@ export default function TecnicoDashboard() {
               <Link key={os.id} href={`/tecnico/os/${os.id}`}>
                 <Card className="bg-zinc-900/60 border-zinc-800/60 hover:border-zinc-700/60 transition-all duration-300 active:scale-[0.98] cursor-pointer">
                   <CardHeader className="p-3.5 pb-1.5 flex flex-row items-center justify-between space-y-0">
-                    <span className="font-bold text-sm text-zinc-300">{os.cto_numero}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-zinc-300">OS #{os.os_numero}</span>
+                      <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">CTO {os.cto_numero}</span>
+                    </div>
                     <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-750">
                       Concluída
                     </span>

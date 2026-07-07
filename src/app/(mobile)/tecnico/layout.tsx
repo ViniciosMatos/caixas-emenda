@@ -28,18 +28,21 @@ export default async function TecnicoLayout({
     redirect('/')
   }
 
-  // 2. Busca o perfil correspondente na tabela "profiles" para verificar o cargo do usuário
+  // 2. Busca o perfil correspondente na tabela "profiles" para verificar o cargo e status do usuário
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role') // Seleciona apenas a role de privilégio
+    .select('role, ativo') // Seleciona a role de privilégio e status ativo
     .eq('id', user.id) // Filtra pelo ID do usuário autenticado
-    .single() // Garante o retorno de uma única linha de registro
+    .single()
 
   // 3. Aplica a Regra de Negócio de Controle de Acesso (RBAC)
-  // Se o usuário não possuir o perfil ou cargo correspondente a técnico:
-  if (!profile || profile.role !== 'tecnico') {
-    // Redireciona usuários com cargos de coordenador ou administrador para o painel restrito deles
-    redirect('/coordenador')
+  // Se o usuário não possuir o perfil, cargo correspondente a técnico ou estiver desativado:
+  if (!profile || profile.role !== 'tecnico' || profile.ativo === false) {
+    if (profile?.role === 'coordenador' || profile?.role === 'admin') {
+      redirect('/coordenador')
+    } else {
+      redirect('/')
+    }
   }
 
   // Se o usuário passar em todos os critérios de segurança (é de fato um técnico ativo):

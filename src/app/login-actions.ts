@@ -28,16 +28,23 @@ export async function login(formData: FormData) {
     return { error: authError.message }
   }
 
-  // Busca o perfil do usuário logado na tabela profiles para identificar seu cargo (role)
+  // Busca o perfil do usuário logado na tabela profiles para identificar seu cargo (role) e status (ativo)
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, ativo')
     .eq('id', authData.user.id)
     .single()
 
   // Se não houver perfil cadastrado na tabela de profiles, redireciona por padrão para a área técnica
   if (profileError || !profile) {
     redirect('/tecnico')
+  }
+
+  // Verifica se a conta do usuário está ativa (soft delete)
+  if (profile.ativo === false) {
+    // Força sign out se a conta estiver inativa
+    await supabase.auth.signOut()
+    return { error: 'Sua conta está desativada. Contate o administrador.' }
   }
 
   // Redireciona o usuário para o layout correto baseado na role atribuída
@@ -47,3 +54,4 @@ export async function login(formData: FormData) {
     redirect('/coordenador') // Coordenadores/Admins vão para o painel administrativo desktop
   }
 }
+
