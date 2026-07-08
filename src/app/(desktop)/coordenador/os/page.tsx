@@ -9,6 +9,10 @@ export interface OSRow {
   cto_numero: string
   os_numero: string | null
   endereco: string
+  lat?: number | null
+  lng?: number | null
+  materiais_utilizados: string | null
+  observacoes: string | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
   closed_at: string | null
@@ -41,6 +45,10 @@ export default async function OrdensDeServicoPage() {
       cto_numero,
       os_numero,
       endereco,
+      lat,
+      lng,
+      materiais_utilizados,
+      observacoes,
       status,
       created_at,
       closed_at,
@@ -59,6 +67,10 @@ export default async function OrdensDeServicoPage() {
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,
+    lat: os.lat,
+    lng: os.lng,
+    materiais_utilizados: os.materiais_utilizados,
+    observacoes: os.observacoes,
     status: os.status,
     created_at: os.created_at,
     closed_at: os.closed_at,
