@@ -1,4 +1,3 @@
-import React from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import TecnicosClient from './TecnicosClient'

@@ -1,14 +1,15 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
-import { MapPin, Calendar, Wrench, CheckCircle, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react'
+import { MapPin, Calendar, CheckCircle, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react'
 
 interface OSDetails {
   id: string
@@ -18,7 +19,7 @@ interface OSDetails {
   lat: number | null
   lng: number | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
-  materiais_utilizados: string | null
+  metros_cabo_utilizados: number | null
   observacoes: string | null
   created_at: string
   closed_at: string | null
@@ -49,7 +50,7 @@ export default function DetalhesOS() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
   // Edit fields
-  const [materials, setMaterials] = useState('')
+  const [metrosCabo, setMetrosCabo] = useState('')
   const [observations, setObservations] = useState('')
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export default function DetalhesOS() {
         }
 
         setOs(data as unknown as OSDetails)
-        setMaterials(data.materiais_utilizados || '')
+        setMetrosCabo(data.metros_cabo_utilizados != null ? String(data.metros_cabo_utilizados) : '')
         setObservations(data.observacoes || '')
 
         // 2. Buscar fotos
@@ -106,7 +107,7 @@ export default function DetalhesOS() {
 
     try {
       const updatePayload: any = {
-        materiais_utilizados: materials || null,
+        metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
         observacoes: observations || null,
         status: finalStatus,
       }
@@ -115,7 +116,7 @@ export default function DetalhesOS() {
         updatePayload.closed_at = new Date().toISOString()
       }
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('ordens_servico')
         .update(updatePayload)
         .eq('id', os.id)
@@ -255,18 +256,22 @@ export default function DetalhesOS() {
       <Card className="bg-zinc-900 border-zinc-800/80">
         <CardContent className="p-4 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="materiais" className="text-sm font-bold text-zinc-300">
-              Materiais Utilizados
+            <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
+              Cabos Utilizados (Metros)
             </Label>
-            <textarea
-              id="materiais"
-              value={materials}
-              onChange={(e) => setMaterials(e.target.value)}
+            <Input
+              id="metros_cabo"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={metrosCabo}
+              onChange={(e) => setMetrosCabo(e.target.value)}
               disabled={isFinalizada || updating}
-              placeholder="Ex: 100m Cabo Drop, 2 Conectores APC, 1 PTO"
-              rows={3}
-              className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-650 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium disabled:opacity-50"
+              placeholder="Ex: 150 ou 75.5"
+              className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium disabled:opacity-50"
             />
+            <p className="text-[11px] text-zinc-500">Informe a metragem de cabo utilizada na instalação.</p>
           </div>
 
           <div className="space-y-2">

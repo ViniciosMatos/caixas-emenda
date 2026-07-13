@@ -155,7 +155,6 @@ export default function TecnicosClient({ tecnicos }: Props) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map((t) => {
-            const hasRecentActivity = !!t.ultimaConclusao
             return (
               <Card key={t.id} className="bg-zinc-900 border-zinc-800 hover:border-zinc-750 transition-all duration-200">
                 <CardHeader className="flex flex-row items-center justify-between pb-3">

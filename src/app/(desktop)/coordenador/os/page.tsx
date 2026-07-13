@@ -1,4 +1,3 @@
-import React from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import OSTableClient from './OSTableClient'
@@ -11,7 +10,7 @@ export interface OSRow {
   endereco: string
   lat?: number | null
   lng?: number | null
-  materiais_utilizados: string | null
+  metros_cabo_utilizados: number | null
   observacoes: string | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
@@ -47,7 +46,7 @@ export default async function OrdensDeServicoPage() {
       endereco,
       lat,
       lng,
-      materiais_utilizados,
+      metros_cabo_utilizados,
       observacoes,
       status,
       created_at,
@@ -69,7 +68,7 @@ export default async function OrdensDeServicoPage() {
     endereco: os.endereco,
     lat: os.lat,
     lng: os.lng,
-    materiais_utilizados: os.materiais_utilizados,
+    metros_cabo_utilizados: os.metros_cabo_utilizados,
     observacoes: os.observacoes,
     status: os.status,
     created_at: os.created_at,

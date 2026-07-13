@@ -2,8 +2,6 @@
 // Permite o uso de hooks do React e manipuladores de eventos em dispositivos móveis
 'use client'
 
-// Importa o módulo React básico necessário para o funcionamento do componente
-import React from 'react'
 
 // Importa o componente de Link do Next.js para navegação rápida sem recarregamento de página (HMR)
 import Link from 'next/link'

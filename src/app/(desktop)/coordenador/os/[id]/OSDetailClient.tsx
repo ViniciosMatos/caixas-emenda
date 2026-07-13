@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -11,7 +11,6 @@ import {
   MessageSquare,
   User,
   Building2,
-  FileText,
   CheckCircle,
   Loader2,
   ImageIcon,
@@ -200,15 +199,15 @@ export default function OSDetailClient({ os }: Props) {
                 )}
               </div>
 
-              {/* Card de Materiais e Observações */}
+              {/* Card de Cabos e Observações */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-3">
                   <div className="flex items-center gap-2">
                     <Wrench className="h-4 w-4 text-cyan-400" />
-                    <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Materiais Utilizados</h3>
+                    <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Cabos Utilizados</h3>
                   </div>
                   <p className="text-zinc-300 text-sm font-medium whitespace-pre-wrap">
-                    {os.materiais_utilizados || 'Nenhum material registrado.'}
+                    {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} metros de cabo utilizados` : 'Nenhuma metragem registrada.'}
                   </p>
                 </div>
 

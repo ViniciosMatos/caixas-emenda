@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, Calendar, ClipboardList, FileSpreadsheet } from 'lucide-react'
 import type { OSRow } from './page'
@@ -53,7 +53,7 @@ export default function OSTableClient({ ordens }: Props) {
       'Endereco',
       'Latitude',
       'Longitude',
-      'Materiais Utilizados',
+      'Metros de Cabo Utilizados',
       'Observacoes',
       'Status'
     ]
@@ -66,7 +66,7 @@ export default function OSTableClient({ ordens }: Props) {
       os.endereco || '',
       os.lat ? os.lat.toString() : '',
       os.lng ? os.lng.toString() : '',
-      os.materiais_utilizados || '',
+      os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
       os.observacoes || '',
       'Concluída'
     ])

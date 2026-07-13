@@ -1,4 +1,3 @@
-import React from 'react'
 import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import OSDetailClient from './OSDetailClient'
@@ -12,7 +11,7 @@ export interface OSDetail {
   lat: number | null
   lng: number | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
-  materiais_utilizados: string | null
+  metros_cabo_utilizados: number | null
   observacoes: string | null
   created_at: string
   closed_at: string | null
@@ -52,7 +51,7 @@ export default async function OSDetailPage({
       lat,
       lng,
       status,
-      materiais_utilizados,
+      metros_cabo_utilizados,
       observacoes,
       created_at,
       closed_at,
@@ -81,7 +80,7 @@ export default async function OSDetailPage({
     lat: os.lat,
     lng: os.lng,
     status: os.status,
-    materiais_utilizados: os.materiais_utilizados,
+    metros_cabo_utilizados: os.metros_cabo_utilizados,
     observacoes: os.observacoes,
     created_at: os.created_at,
     closed_at: os.closed_at,

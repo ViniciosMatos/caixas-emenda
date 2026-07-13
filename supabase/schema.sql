@@ -29,6 +29,7 @@ CREATE TABLE profiles (
   role user_role NOT NULL DEFAULT 'tecnico',
   nome TEXT NOT NULL,
   empresa_id UUID REFERENCES empresas(id) ON DELETE SET NULL,
+  ativo BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -44,7 +45,7 @@ CREATE TABLE ordens_servico (
   empresa_id UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
   tecnico_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
   status os_status NOT NULL DEFAULT 'aberta',
-  materiais_utilizados TEXT,
+  metros_cabo_utilizados NUMERIC,
   observacoes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   closed_at TIMESTAMPTZ
@@ -102,11 +103,13 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, nome, role)
+  INSERT INTO public.profiles (id, nome, role, empresa_id, ativo)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data ->> 'nome', NEW.email),
-    COALESCE((NEW.raw_user_meta_data ->> 'role')::public.user_role, 'tecnico')
+    COALESCE((NEW.raw_user_meta_data ->> 'role')::public.user_role, 'tecnico'),
+    (NEW.raw_user_meta_data ->> 'empresa_id')::UUID,
+    COALESCE((NEW.raw_user_meta_data ->> 'ativo')::BOOLEAN, true)
   );
   RETURN NEW;
 END;
@@ -236,6 +239,16 @@ CREATE POLICY "Coordenadores criam OS"
     AND public.get_my_role() IN ('coordenador', 'admin')
   );
 
+-- Técnicos podem criar O.S. vinculadas à própria empresa
+CREATE POLICY "Tecnicos criam OS"
+  ON ordens_servico FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    tecnico_id = auth.uid()
+    AND empresa_id = public.get_my_empresa_id()
+    AND public.get_my_role() = 'tecnico'
+  );
+
 -- Coordenadores podem atualizar O.S. da sua empresa
 CREATE POLICY "Coordenadores atualizam OS da empresa"
   ON ordens_servico FOR UPDATE
@@ -317,17 +330,25 @@ CREATE POLICY "Admins gerenciam fotos"
 -- 6. STORAGE BUCKET (para fotos das O.S.)
 -- ============================================
 
--- Criar bucket para fotos (execute no Dashboard do Supabase ou via API)
--- INSERT INTO storage.buckets (id, name, public) VALUES ('os-fotos', 'os-fotos', false);
+-- Bucket público para fotos das O.S. (público para getPublicUrl funcionar)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('os-fotos', 'os-fotos', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
 
--- Política: técnicos fazem upload de fotos
--- CREATE POLICY "Tecnicos upload fotos"
---   ON storage.objects FOR INSERT
---   TO authenticated
---   WITH CHECK (bucket_id = 'os-fotos');
+-- Política: usuários autenticados fazem upload de fotos
+CREATE POLICY "Tecnicos upload fotos"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'os-fotos');
 
 -- Política: usuários autenticados leem fotos
--- CREATE POLICY "Autenticados leem fotos"
---   ON storage.objects FOR SELECT
---   TO authenticated
---   USING (bucket_id = 'os-fotos');
+CREATE POLICY "Autenticados leem fotos"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (bucket_id = 'os-fotos');
+
+-- Política: usuários autenticados atualizam fotos (para upsert)
+CREATE POLICY "Autenticados atualizam fotos"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (bucket_id = 'os-fotos');

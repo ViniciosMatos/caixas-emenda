@@ -1,6 +1,3 @@
-// Importa o módulo React básico necessário para o funcionamento do componente
-import React from 'react'
-
 // Importa a função utilitária de redirecionamento do Next.js para controle de fluxo no servidor
 import { redirect } from 'next/navigation'
 

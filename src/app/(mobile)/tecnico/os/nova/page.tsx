@@ -168,7 +168,7 @@ export default function NovaOS() {
   const [endereco, setEndereco] = useState('')
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
-  const [materials, setMaterials] = useState('')
+  const [metrosCabo, setMetrosCabo] = useState('')
   const [observations, setObservations] = useState('')
 
   // GPS Accuracy
@@ -195,7 +195,7 @@ export default function NovaOS() {
         if (draft.endereco) setEndereco(draft.endereco);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
-        if (draft.materials) setMaterials(draft.materials);
+        if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
         if (draft.observations) setObservations(draft.observations);
 
         if (draft.fotoPosteFile) {
@@ -237,7 +237,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!ctoNumero && !endereco && !lat && !lng && !materials && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
+    if (!ctoNumero && !endereco && !lat && !lng && !metrosCabo && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
       return;
     }
 
@@ -246,7 +246,7 @@ export default function NovaOS() {
       endereco,
       lat,
       lng,
-      materials,
+      metrosCabo,
       observations,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
@@ -255,7 +255,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [ctoNumero, endereco, lat, lng, materials, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
+  }, [ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
 
   // Carregar o empresa_id do técnico logado
   useEffect(() => {
@@ -435,7 +435,7 @@ export default function NovaOS() {
     const fileName = `${osId}/${typeName}_${Date.now()}.${fileExt}`
     
     // Bucket 'os-fotos' deve estar configurado no Supabase
-    const { data, error } = await supabase.storage
+    const { error } = await supabase.storage
       .from('os-fotos')
       .upload(fileName, file, {
         cacheControl: '3600',
@@ -459,7 +459,7 @@ export default function NovaOS() {
     setEndereco('')
     setLat(null)
     setLng(null)
-    setMaterials('')
+    setMetrosCabo('')
     setObservations('')
     setGpsAccuracy(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
@@ -539,7 +539,7 @@ export default function NovaOS() {
           tecnico_id: user.id,
           status: 'concluida',
           closed_at: now.toISOString(),
-          materiais_utilizados: materials || null,
+          metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
           observacoes: observations || null,
         })
 
@@ -749,19 +749,23 @@ export default function NovaOS() {
               )}
             </div>
 
-            {/* Materiais Utilizados */}
+            {/* Cabos Utilizados (Metros) */}
             <div className="space-y-2">
-              <Label htmlFor="materiais" className="text-sm font-bold text-zinc-300">
-                Materiais Utilizados
+              <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
+                Cabos Utilizados (Metros)
               </Label>
-              <textarea
-                id="materiais"
-                value={materials}
-                onChange={(e) => setMaterials(e.target.value)}
-                placeholder="Ex: 100m Cabo Drop, 2 Conectores APC, 1 PTO"
-                rows={3}
-                className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-zinc-100 placeholder:text-zinc-650 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium"
+              <Input
+                id="metros_cabo"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={metrosCabo}
+                onChange={(e) => setMetrosCabo(e.target.value)}
+                placeholder="Ex: 150 ou 75.5"
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
+              <p className="text-[11px] text-zinc-500">Informe a metragem de cabo utilizada na instalação.</p>
             </div>
 
             {/* Observações */}

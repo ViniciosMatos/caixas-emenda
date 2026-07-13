@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Card, CardHeader, CardContent } from '@/components/ui/card'
 import { createClient } from '@/utils/supabase/client'
@@ -64,7 +64,7 @@ export default function CoordenadorDashboard() {
           .order('created_at', { ascending: false })
 
         // 4. Buscar técnicos ativos
-        const { data: activeTecnicos, error: tecnicosError } = await supabase
+        const { data: activeTecnicos } = await supabase
           .from('profiles')
           .select('id')
           .eq('empresa_id', profileData.empresa_id)

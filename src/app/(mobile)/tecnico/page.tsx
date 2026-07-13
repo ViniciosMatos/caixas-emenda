@@ -1,8 +1,8 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card, CardHeader, CardContent } from '@/components/ui/card'
 import { createClient } from '@/utils/supabase/client'
 import { Calendar, MapPin, Wrench, CheckCircle, Plus, Loader2, AlertTriangle } from 'lucide-react'
 
