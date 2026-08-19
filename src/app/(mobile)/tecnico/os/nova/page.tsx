@@ -8,8 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
-import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react'
+import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
+import { db, fileToBase64 } from '@/lib/offlineDB'
 
 interface PhotoState {
   file: File | null
@@ -257,19 +258,30 @@ export default function NovaOS() {
     saveDraft('current_draft', draftData);
   }, [ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
 
-  // Carregar o empresa_id do técnico logado
+  // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
     async function loadInitialData() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('empresa_id')
-          .eq('id', user.id)
-          .single()
-        if (profile?.empresa_id) {
-          setEmpresaId(profile.empresa_id)
+      // Tenta carregar do cache primeiro (funciona offline)
+      const cached = localStorage.getItem('cached_empresa_id')
+      if (cached) setEmpresaId(cached)
+
+      if (!navigator.onLine) return
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('empresa_id')
+            .eq('id', user.id)
+            .single()
+          if (profile?.empresa_id) {
+            setEmpresaId(profile.empresa_id)
+            localStorage.setItem('cached_empresa_id', profile.empresa_id)
+          }
         }
+      } catch {
+        // offline — usa cache
       }
     }
     loadInitialData()
@@ -493,7 +505,7 @@ export default function NovaOS() {
     }
 
     if (!empresaId) {
-      setErrorMsg('Erro: sua conta não está vinculada a uma empresa. Contate o coordenador.')
+      setErrorMsg('Erro: conta sem empresa vinculada. Abra o app online uma vez para sincronizar.')
       return
     }
 
@@ -509,12 +521,94 @@ export default function NovaOS() {
 
     setSubmitting(true)
 
+    // ── PATH OFFLINE ─────────────────────────────────────────────────────────
+    if (!navigator.onLine) {
+      try {
+        const osId = generateUUID()
+        const osNumeroAuto = String(Date.now()).slice(-5)
+        const now = new Date()
+
+        // Obter tecnico_id do cache (pode estar em cache da session Supabase)
+        let tecnicoId = localStorage.getItem('cached_tecnico_id') || 'offline'
+
+        // Tentar pegar da sessão local do Supabase (sem rede)
+        try {
+          const { data: { session } } = await supabase.auth.getSession()
+          if (session?.user?.id) {
+            tecnicoId = session.user.id
+            localStorage.setItem('cached_tecnico_id', tecnicoId)
+          }
+        } catch { /* usa cache */ }
+
+        // Comprimir e converter fotos para base64
+        const fotosOffline = []
+        const fotosList = [
+          { file: fotoPoste.file!, categoria: 'poste' as const },
+          { file: fotoAberta.file!, categoria: 'caixa_aberta' as const },
+          { file: fotoFechada.file!, categoria: 'caixa_fechada' as const },
+          { file: fotoContexto.file!, categoria: 'contexto' as const },
+        ]
+
+        for (const { file, categoria } of fotosList) {
+          const base64 = await fileToBase64(file)
+          fotosOffline.push({ categoria, base64, nome: file.name })
+        }
+
+        // Salvar no IndexedDB
+        await db.ordens_pendentes.add({
+          localId: osId,
+          dados_os: {
+            cto_numero: ctoNumero.trim(),
+            os_numero: osNumeroAuto,
+            empresa_id: empresaId,
+            endereco,
+            lat: lat!,
+            lng: lng!,
+            tecnico_id: tecnicoId,
+            metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+            observacoes: observations || null,
+          },
+          fotos: fotosOffline,
+          created_at: now.toISOString(),
+          status: 'pendente',
+        })
+
+        // Registrar Background Sync
+        if ('serviceWorker' in navigator && 'SyncManager' in window) {
+          try {
+            const reg = await navigator.serviceWorker.ready
+            await (reg as any).sync.register('enviar-os-pendentes')
+          } catch (syncErr) {
+            console.warn('Background Sync não suportado:', syncErr)
+          }
+        }
+
+        await clearDraft('current_draft')
+        resetForm()
+        setSuccessMsg('O.S. salva no celular! Será enviada automaticamente ao recuperar a conexão.')
+
+        setTimeout(() => {
+          router.push('/tecnico')
+        }, 2000)
+      } catch (err: any) {
+        console.error('Erro ao salvar offline:', err)
+        setErrorMsg('Erro ao salvar offline: ' + (err.message || String(err)))
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
+
+    // ── PATH ONLINE ──────────────────────────────────────────────────────────
     try {
       // 1. Pegar técnico logado
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
         throw new Error('Usuário não autenticado no Supabase.')
       }
+
+      // Cache do tecnico_id para uso offline futuro
+      localStorage.setItem('cached_tecnico_id', user.id)
 
       // 2. Gerar UUID e número sequencial da OS (apenas dígitos)
       // O os_numero usa os últimos 5 dígitos do timestamp para garantir unicidade.
@@ -938,6 +1032,14 @@ export default function NovaOS() {
           </CardContent>
         </Card>
 
+        {/* Indicador offline */}
+        {typeof window !== 'undefined' && !navigator.onLine && (
+          <div className="flex items-center gap-2 p-3 bg-amber-950/30 border border-amber-700/30 rounded-xl text-amber-300 text-xs font-semibold">
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>Sem conexão — a O.S. será salva no celular e enviada automaticamente quando recuperar sinal.</span>
+          </div>
+        )}
+
         {/* Salvar Ordem de Serviço */}
         <Button
           type="submit"
@@ -947,7 +1049,7 @@ export default function NovaOS() {
           {submitting ? (
             <>
               <Loader2 className="h-5 w-5 animate-spin mr-2" />
-              Salvando Instalação...
+              Salvando...
             </>
           ) : (
             'Salvar e Iniciar Instalação'

@@ -14,6 +14,9 @@ import { ClipboardList, PlusCircle, LogOut } from 'lucide-react'
 
 // Importa a função de criação do cliente do Supabase específico para execução no lado do Cliente
 import { createClient } from '@/utils/supabase/client'
+import { useEffect } from 'react'
+import { salvarAuthCache } from '@/lib/offlineDB'
+import OfflineSyncBadge from '@/components/mobile/OfflineSyncBadge'
 
 // Componente visual do layout do técnico para dispositivos móveis (rodando no lado do cliente)
 // Lida com a barra de navegação inferior (bottom navigation) e ação de logout.
@@ -26,6 +29,28 @@ export default function TecnicoClientLayout({
   const router = useRouter()
   const pathname = usePathname()
   const supabase = createClient()
+
+  // Salva credenciais no IDB para uso do Service Worker (Background Sync offline)
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (session?.access_token) {
+        try {
+          await salvarAuthCache(
+            session.access_token,
+            process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
+          )
+          // Cache empresa_id e tecnico_id para uso offline
+          if (session.user?.id) {
+            localStorage.setItem('cached_tecnico_id', session.user.id)
+          }
+        } catch (err) {
+          console.warn('Erro ao salvar auth cache:', err)
+        }
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [supabase])
 
   // Desloga o técnico de forma limpa, limpando cache e enviando para a tela de login
   async function handleLogout() {
@@ -44,22 +69,27 @@ export default function TecnicoClientLayout({
     <div className="mx-auto min-h-screen w-full max-w-md bg-zinc-950 flex flex-col pb-20 text-zinc-100 relative shadow-xl border-x border-zinc-900">
       
       {/* Header Fixo no topo do aplicativo */}
-      <header className="sticky top-0 z-40 bg-zinc-900/90 backdrop-blur-md border-b border-zinc-800 px-4 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          {/* Título do Aplicativo */}
-          <span className="font-extrabold text-lg text-cyan-400 tracking-wider">CTO OS</span>
-          {/* Badge para destacar o perfil logado como Técnico */}
-          <span className="bg-zinc-800 text-[10px] uppercase font-bold text-zinc-400 px-2 py-0.5 rounded">TÉCNICO</span>
+      <header className="sticky top-0 z-40 bg-zinc-900/90 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {/* Título do Aplicativo */}
+            <span className="font-extrabold text-lg text-cyan-400 tracking-wider">CTO OS</span>
+            {/* Badge para destacar o perfil logado como Técnico */}
+            <span className="bg-zinc-800 text-[10px] uppercase font-bold text-zinc-400 px-2 py-0.5 rounded">TÉCNICO</span>
+          </div>
+          
+          {/* Botão de Logout rápido no header */}
+          <button
+            onClick={handleLogout} // Associa a desconexão ao clique
+            className="text-zinc-400 hover:text-red-400 transition-colors p-1.5 rounded-lg bg-zinc-800/50 hover:bg-red-500/10 active:scale-95 cursor-pointer"
+            title="Sair"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
         </div>
-        
-        {/* Botão de Logout rápido no header */}
-        <button
-          onClick={handleLogout} // Associa a desconexão ao clique
-          className="text-zinc-400 hover:text-red-400 transition-colors p-1.5 rounded-lg bg-zinc-800/50 hover:bg-red-500/10 active:scale-95 cursor-pointer"
-          title="Sair"
-        >
-          <LogOut className="h-5 w-5" />
-        </button>
+
+        {/* Badge de sincronização offline */}
+        <OfflineSyncBadge />
       </header>
 
       {/* Área central com rolagem onde as páginas dinâmicas são injetadas */}
