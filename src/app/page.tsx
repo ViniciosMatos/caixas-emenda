@@ -105,9 +105,6 @@ export default function LoginPage() {
             >
               {loading ? "Entrando..." : "Acessar Sistema"}
             </Button>
-            <p className="text-zinc-500 text-xs text-center mt-4">
-              Dica para teste: use contas registradas de técnico ou coordenador.
-            </p>
           </CardFooter>
         </form>
       </Card>
