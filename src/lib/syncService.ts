@@ -1,0 +1,138 @@
+/**
+ * syncService — Sincronização de OSes pendentes com o Supabase.
+ * Usado pelo hook useOfflineSync (foreground) e pelo SW (background).
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { db, base64ToBlob, type OrdemPendente } from './offlineDB';
+
+// ─── Upload de fotos ──────────────────────────────────────────────────────────
+
+async function uploadFoto(
+  supabase: SupabaseClient,
+  base64: string,
+  nome: string,
+  osId: string,
+  categoria: string
+): Promise<string> {
+  const blob = base64ToBlob(base64, 'image/jpeg');
+  const ext = nome.split('.').pop() || 'jpg';
+  const path = `${osId}/${categoria}_${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from('os-fotos')
+    .upload(path, blob, { cacheControl: '3600', upsert: true });
+
+  if (error) throw new Error(`Upload ${categoria}: ${error.message}`);
+
+  const { data } = supabase.storage.from('os-fotos').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+// ─── Sincronização de uma OS ──────────────────────────────────────────────────
+
+async function sincronizarUmaOS(
+  supabase: SupabaseClient,
+  ordem: OrdemPendente
+): Promise<void> {
+  // 1. Upload das fotos
+  const urlsFotos: { categoria: string; url: string }[] = [];
+  for (const foto of ordem.fotos) {
+    const url = await uploadFoto(
+      supabase,
+      foto.base64,
+      foto.nome,
+      ordem.localId,
+      foto.categoria
+    );
+    urlsFotos.push({ categoria: foto.categoria, url });
+  }
+
+  // 2. Inserir OS principal
+  const { error: osError } = await supabase
+    .from('ordens_servico')
+    .insert({
+      id: ordem.localId,
+      ...ordem.dados_os,
+      status: 'concluida',
+      closed_at: ordem.created_at,
+    });
+
+  if (osError) throw new Error(`Insert OS: ${osError.message}`);
+
+  // 3. Inserir registros de fotos
+  for (const { categoria, url } of urlsFotos) {
+    const { error: fotoError } = await supabase
+      .from('os_fotos')
+      .insert({ os_id: ordem.localId, url_foto: url, categoria });
+    if (fotoError) {
+      console.warn(`Registro foto ${categoria}:`, fotoError.message);
+    }
+  }
+}
+
+// ─── Sincronização em lote ────────────────────────────────────────────────────
+
+export interface SyncResult {
+  enviadas: number;
+  erros: number;
+}
+
+export async function sincronizarPendentes(
+  supabase: SupabaseClient
+): Promise<SyncResult> {
+  const pendentes = await db.ordens_pendentes
+    .where('status')
+    .anyOf(['pendente', 'erro'])
+    .toArray();
+
+  let enviadas = 0;
+  let erros = 0;
+
+  for (const ordem of pendentes) {
+    if (ordem.id === undefined) continue;
+
+    // Marca como sincronizando
+    await db.ordens_pendentes.update(ordem.id, { status: 'sincronizando' });
+
+    try {
+      await sincronizarUmaOS(supabase, ordem);
+      // Sucesso → remove do IDB
+      await db.ordens_pendentes.delete(ordem.id);
+      enviadas++;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`Falha ao sincronizar OS ${ordem.localId}:`, msg);
+      await db.ordens_pendentes.update(ordem.id, {
+        status: 'erro',
+        erro_msg: msg,
+      });
+      erros++;
+    }
+  }
+
+  return { enviadas, erros };
+}
+
+// ─── Criar cliente Supabase a partir do auth_cache (para uso no SW) ──────────
+
+export async function criarClienteDoCache(): Promise<SupabaseClient | null> {
+  try {
+    const [urlRow, keyRow, tokenRow] = await Promise.all([
+      db.auth_cache.get('supabase_url'),
+      db.auth_cache.get('supabase_anon_key'),
+      db.auth_cache.get('session_token'),
+    ]);
+
+    if (!urlRow || !keyRow || !tokenRow) return null;
+
+    const client = createClient(urlRow.value, keyRow.value, {
+      global: {
+        headers: { Authorization: `Bearer ${tokenRow.value}` },
+      },
+    });
+
+    return client;
+  } catch {
+    return null;
+  }
+}

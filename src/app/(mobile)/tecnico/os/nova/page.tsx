@@ -1,0 +1,1092 @@
+'use client'
+
+import React, { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
+import { createClient } from '@/utils/supabase/client'
+import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff } from 'lucide-react'
+import 'leaflet/dist/leaflet.css'
+import { db, fileToBase64 } from '@/lib/offlineDB'
+
+interface PhotoState {
+  file: File | null
+  preview: string | null
+  uploading: boolean
+  url: string | null
+}
+
+// IndexedDB Helper for draft persistence
+const DB_NAME = 'NovaOS_DraftDB';
+const STORE_NAME = 'drafts';
+
+function openDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined') {
+      reject('Not in browser');
+      return;
+    }
+    const request = window.indexedDB.open(DB_NAME, 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = (e: any) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+  });
+}
+
+async function saveDraft(key: string, value: any) {
+  try {
+    const db = await openDB();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.put(value, key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error saving draft to IndexedDB:', err);
+  }
+}
+
+async function getDraft(key: string): Promise<any> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readonly');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error reading draft from IndexedDB:', err);
+    return null;
+  }
+}
+
+async function clearDraft(key: string) {
+  try {
+    const db = await openDB();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.delete(key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  } catch (err) {
+    console.error('Error clearing draft from IndexedDB:', err);
+  }
+}
+
+function generateUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
+function compressImage(file: File, maxWidth = 1280, maxHeight = 1280, quality = 0.8): Promise<File> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const compressedFile = new File([blob], file.name, {
+              type: 'image/jpeg',
+              lastModified: Date.now(),
+            });
+            resolve(compressedFile);
+          },
+          'image/jpeg',
+          quality
+        );
+      };
+      img.onerror = (err) => reject(err);
+    };
+    reader.onerror = (err) => reject(err);
+  });
+}
+
+
+export default function NovaOS() {
+  const router = useRouter()
+  const supabase = createClient()
+
+  // Map and Marker refs
+  const mapRef = React.useRef<any>(null)
+  const markerRef = React.useRef<any>(null)
+
+  // Form Fields
+  const [empresaId, setEmpresaId] = useState('')
+  const [ctoNumero, setCtoNumero] = useState('')
+  const [endereco, setEndereco] = useState('')
+  const [lat, setLat] = useState<number | null>(null)
+  const [lng, setLng] = useState<number | null>(null)
+  const [metrosCabo, setMetrosCabo] = useState('')
+  const [observations, setObservations] = useState('')
+
+  // GPS Accuracy
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
+  const [gpsLoading, setGpsLoading] = useState(false)
+  
+  // Imagens obrigatórias
+  const [fotoPoste, setFotoPoste] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoAberta, setFotoAberta] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoFechada, setFotoFechada] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoContexto, setFotoContexto] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+
+  // Status de submissão do formulário
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+
+  // Load draft from IndexedDB on mount
+  useEffect(() => {
+    async function restoreDraft() {
+      const draft = await getDraft('current_draft');
+      if (draft) {
+        if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
+        if (draft.endereco) setEndereco(draft.endereco);
+        if (draft.lat !== undefined) setLat(draft.lat);
+        if (draft.lng !== undefined) setLng(draft.lng);
+        if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
+        if (draft.observations) setObservations(draft.observations);
+
+        if (draft.fotoPosteFile) {
+          setFotoPoste({
+            file: draft.fotoPosteFile,
+            preview: URL.createObjectURL(draft.fotoPosteFile),
+            uploading: false,
+            url: null
+          });
+        }
+        if (draft.fotoAbertaFile) {
+          setFotoAberta({
+            file: draft.fotoAbertaFile,
+            preview: URL.createObjectURL(draft.fotoAbertaFile),
+            uploading: false,
+            url: null
+          });
+        }
+        if (draft.fotoFechadaFile) {
+          setFotoFechada({
+            file: draft.fotoFechadaFile,
+            preview: URL.createObjectURL(draft.fotoFechadaFile),
+            uploading: false,
+            url: null
+          });
+        }
+        if (draft.fotoContextoFile) {
+          setFotoContexto({
+            file: draft.fotoContextoFile,
+            preview: URL.createObjectURL(draft.fotoContextoFile),
+            uploading: false,
+            url: null
+          });
+        }
+      }
+    }
+    restoreDraft();
+  }, []);
+
+  // Auto-save draft to IndexedDB when fields change
+  useEffect(() => {
+    if (!ctoNumero && !endereco && !lat && !lng && !metrosCabo && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
+      return;
+    }
+
+    const draftData = {
+      ctoNumero,
+      endereco,
+      lat,
+      lng,
+      metrosCabo,
+      observations,
+      fotoPosteFile: fotoPoste.file,
+      fotoAbertaFile: fotoAberta.file,
+      fotoFechadaFile: fotoFechada.file,
+      fotoContextoFile: fotoContexto.file
+    };
+
+    saveDraft('current_draft', draftData);
+  }, [ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
+
+  // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
+  useEffect(() => {
+    async function loadInitialData() {
+      // Tenta carregar do cache primeiro (funciona offline)
+      const cached = localStorage.getItem('cached_empresa_id')
+      if (cached) setEmpresaId(cached)
+
+      if (!navigator.onLine) return
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('empresa_id')
+            .eq('id', user.id)
+            .single()
+          if (profile?.empresa_id) {
+            setEmpresaId(profile.empresa_id)
+            localStorage.setItem('cached_empresa_id', profile.empresa_id)
+          }
+        }
+      } catch {
+        // offline — usa cache
+      }
+    }
+    loadInitialData()
+  }, [])
+
+  // Leaflet Map Initialization and Update
+  useEffect(() => {
+    if (typeof window === 'undefined' || lat === null || lng === null) return
+
+    // If map container doesn't exist yet, wait
+    const mapContainer = document.getElementById('map')
+    if (!mapContainer) return
+
+    // If map is already initialized, just update view and marker if position changed significantly
+    if (mapRef.current) {
+      const currentMarkerLatLng = markerRef.current?.getLatLng()
+      if (currentMarkerLatLng && (Math.abs(currentMarkerLatLng.lat - lat) > 0.00001 || Math.abs(currentMarkerLatLng.lng - lng) > 0.00001)) {
+        markerRef.current.setLatLng([lat, lng])
+        mapRef.current.setView([lat, lng], 16)
+      }
+      return
+    }
+
+    import('leaflet').then((L) => {
+      // Fix default marker icon issues in Leaflet with Next.js/Webpack
+      delete (L.Icon.Default.prototype as any)._getIconUrl;
+      L.Icon.Default.mergeOptions({
+        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+      });
+
+      const map = L.map('map').setView([lat, lng], 16)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+      }).addTo(map)
+
+      const marker = L.marker([lat, lng], { draggable: true }).addTo(map)
+
+      marker.on('dragend', () => {
+        const newLatLng = marker.getLatLng()
+        setLat(newLatLng.lat)
+        setLng(newLatLng.lng)
+        setGpsAccuracy(null) // Reset accuracy flag since it was manually adjusted
+      })
+
+      mapRef.current = map
+      markerRef.current = marker
+    })
+
+    return () => {
+      // Clean up map on unmount
+      if (mapRef.current) {
+        mapRef.current.remove()
+        mapRef.current = null
+        markerRef.current = null
+      }
+    }
+  }, [lat, lng])
+
+  // Geolocation API
+  function handleCaptureLocation() {
+    if (!navigator.geolocation) {
+      if (typeof window !== 'undefined' && window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        alert('Erro: A geolocalização exige uma conexão segura (HTTPS). Por favor, acesse o site utilizando HTTPS ou verifique as configurações do seu servidor.')
+      } else {
+        alert('Seu navegador não suporta geolocalização.')
+      }
+      return
+    }
+
+    setGpsLoading(true)
+
+    const optionsHigh = {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 0,
+    }
+
+    const optionsLow = {
+      enableHighAccuracy: false,
+      timeout: 15000,
+      maximumAge: 0,
+    }
+
+    // Try first with high accuracy
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLat(position.coords.latitude)
+        setLng(position.coords.longitude)
+        setGpsAccuracy(position.coords.accuracy)
+        setGpsLoading(false)
+      },
+      (error) => {
+        console.warn('Falha ao obter localização com alta precisão. Tentando modo de baixa precisão...', error)
+        
+        // If high accuracy fails (or times out/unavailable), try with enableHighAccuracy: false
+        if (error.code === error.TIMEOUT || error.code === error.POSITION_UNAVAILABLE) {
+          navigator.geolocation.getCurrentPosition(
+            (lowPos) => {
+              setLat(lowPos.coords.latitude)
+              setLng(lowPos.coords.longitude)
+              setGpsAccuracy(lowPos.coords.accuracy)
+              setGpsLoading(false)
+            },
+            (lowError) => {
+              handleGeoError(lowError)
+            },
+            optionsLow
+          )
+        } else {
+          handleGeoError(error)
+        }
+      },
+      optionsHigh
+    )
+  }
+
+  function handleGeoError(error: GeolocationPositionError) {
+    console.error('Erro na geolocalização:', error)
+    setGpsLoading(false)
+
+    if (error.code === error.PERMISSION_DENIED) {
+      alert('Permissão de GPS negada. Por favor, ative a permissão de localização para este site nas configurações do seu navegador ou dispositivo.')
+    } else if (error.code === error.POSITION_UNAVAILABLE) {
+      alert('Localização indisponível. Certifique-se de que o GPS/localização do seu celular ou computador está ativo.')
+    } else if (error.code === error.TIMEOUT) {
+      alert('Tempo esgotado ao obter localização. Tente novamente em um local mais aberto ou com melhor sinal de GPS.')
+    } else {
+      alert(`Erro ao capturar localização (${error.code}): ${error.message}. Por favor, tente novamente.`)
+    }
+  }
+
+  // Compressão e preview da imagem
+  async function handlePhotoChange(
+    e: React.ChangeEvent<HTMLInputElement>,
+    setPhotoState: React.Dispatch<React.SetStateAction<PhotoState>>
+  ) {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setPhotoState((prev) => ({ ...prev, uploading: true }))
+
+    try {
+      const compressedFile = await compressImage(file, 1280, 1280, 0.8)
+      const previewUrl = URL.createObjectURL(compressedFile)
+      setPhotoState({
+        file: compressedFile,
+        preview: previewUrl,
+        uploading: false,
+        url: null,
+      })
+    } catch (error) {
+      console.error('Erro ao processar imagem:', error)
+      alert('Erro ao processar imagem.')
+      setPhotoState((prev) => ({ ...prev, uploading: false }))
+    }
+  }
+
+  // Função para fazer o upload da foto no Storage do Supabase
+  async function uploadPhotoToStorage(file: File, osId: string, typeName: string): Promise<string> {
+    const fileExt = file.name.split('.').pop() || 'jpg'
+    const fileName = `${osId}/${typeName}_${Date.now()}.${fileExt}`
+    
+    // Bucket 'os-fotos' deve estar configurado no Supabase
+    const { error } = await supabase.storage
+      .from('os-fotos')
+      .upload(fileName, file, {
+        cacheControl: '3600',
+        upsert: true
+      })
+
+    if (error) {
+      throw new Error(`Erro no upload da foto ${typeName}: ${error.message}`)
+    }
+
+    // Obter URL pública do arquivo
+    const { data: publicUrlData } = supabase.storage
+      .from('os-fotos')
+      .getPublicUrl(fileName)
+
+    return publicUrlData.publicUrl
+  }
+
+  function resetForm() {
+    setCtoNumero('')
+    setEndereco('')
+    setLat(null)
+    setLng(null)
+    setMetrosCabo('')
+    setObservations('')
+    setGpsAccuracy(null)
+    setFotoPoste({ file: null, preview: null, uploading: false, url: null })
+    setFotoAberta({ file: null, preview: null, uploading: false, url: null })
+    setFotoFechada({ file: null, preview: null, uploading: false, url: null })
+    setFotoContexto({ file: null, preview: null, uploading: false, url: null })
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    // Destroy the Leaflet map instance so it re-creates on next GPS capture
+    if (mapRef.current) {
+      mapRef.current.remove()
+      mapRef.current = null
+      markerRef.current = null
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setErrorMsg(null)
+    setSuccessMsg(null)
+
+    // Validações
+    if (!ctoNumero || !Number.isInteger(Number(ctoNumero)) || Number(ctoNumero) <= 0) {
+      setErrorMsg('Informe o número da CTO (apenas números inteiros positivos).')
+      return
+    }
+
+    if (!endereco) {
+      setErrorMsg('Preencha o endereço de instalação.')
+      return
+    }
+
+    if (!empresaId) {
+      setErrorMsg('Erro: conta sem empresa vinculada. Abra o app online uma vez para sincronizar.')
+      return
+    }
+
+    if (!lat || !lng) {
+      setErrorMsg('É obrigatório capturar a geolocalização por GPS.')
+      return
+    }
+
+    if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file || !fotoContexto.file) {
+      setErrorMsg('Todas as 4 fotos (Poste, Caixa Aberta, Caixa Fechada e Potência da Caixa) são obrigatórias.')
+      return
+    }
+
+    setSubmitting(true)
+
+    // ── PATH OFFLINE ─────────────────────────────────────────────────────────
+    if (!navigator.onLine) {
+      try {
+        const osId = generateUUID()
+        const osNumeroAuto = String(Date.now()).slice(-5)
+        const now = new Date()
+
+        // Obter tecnico_id do cache (pode estar em cache da session Supabase)
+        let tecnicoId = localStorage.getItem('cached_tecnico_id') || 'offline'
+
+        // Tentar pegar da sessão local do Supabase (sem rede)
+        try {
+          const { data: { session } } = await supabase.auth.getSession()
+          if (session?.user?.id) {
+            tecnicoId = session.user.id
+            localStorage.setItem('cached_tecnico_id', tecnicoId)
+          }
+        } catch { /* usa cache */ }
+
+        // Comprimir e converter fotos para base64
+        const fotosOffline = []
+        const fotosList = [
+          { file: fotoPoste.file!, categoria: 'poste' as const },
+          { file: fotoAberta.file!, categoria: 'caixa_aberta' as const },
+          { file: fotoFechada.file!, categoria: 'caixa_fechada' as const },
+          { file: fotoContexto.file!, categoria: 'contexto' as const },
+        ]
+
+        for (const { file, categoria } of fotosList) {
+          const base64 = await fileToBase64(file)
+          fotosOffline.push({ categoria, base64, nome: file.name })
+        }
+
+        // Salvar no IndexedDB
+        await db.ordens_pendentes.add({
+          localId: osId,
+          dados_os: {
+            cto_numero: ctoNumero.trim(),
+            os_numero: osNumeroAuto,
+            empresa_id: empresaId,
+            endereco,
+            lat: lat!,
+            lng: lng!,
+            tecnico_id: tecnicoId,
+            metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+            observacoes: observations || null,
+          },
+          fotos: fotosOffline,
+          created_at: now.toISOString(),
+          status: 'pendente',
+        })
+
+        // Registrar Background Sync
+        if ('serviceWorker' in navigator && 'SyncManager' in window) {
+          try {
+            const reg = await navigator.serviceWorker.ready
+            await (reg as any).sync.register('enviar-os-pendentes')
+          } catch (syncErr) {
+            console.warn('Background Sync não suportado:', syncErr)
+          }
+        }
+
+        await clearDraft('current_draft')
+        resetForm()
+        setSuccessMsg('O.S. salva no celular! Será enviada automaticamente ao recuperar a conexão.')
+
+        setTimeout(() => {
+          router.push('/tecnico')
+        }, 2000)
+      } catch (err: any) {
+        console.error('Erro ao salvar offline:', err)
+        setErrorMsg('Erro ao salvar offline: ' + (err.message || String(err)))
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
+
+    // ── PATH ONLINE ──────────────────────────────────────────────────────────
+    try {
+      // 1. Pegar técnico logado — com fallback offline se sessão falhar
+      let userId: string | null = null
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          userId = user.id
+          localStorage.setItem('cached_tecnico_id', user.id)
+        }
+      } catch {
+        // getUser falhou (provavelmente sem rede mesmo com navigator.onLine=true)
+      }
+
+      // Se não conseguiu o user da rede, tenta sessão local (sem rede)
+      if (!userId) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession()
+          if (session?.user?.id) {
+            userId = session.user.id
+          }
+        } catch { /* ignora */ }
+      }
+
+      // Último recurso: perfil cacheado no localStorage
+      if (!userId) {
+        userId = localStorage.getItem('cached_tecnico_id')
+      }
+
+      // Se nem o cache tem o id, força path offline
+      if (!userId) {
+        setSubmitting(false)
+        // Redireciona para path offline (navigator.onLine pode estar errado)
+        navigator.onLine
+          ? (() => { throw new Error('Sessão expirada. Reconecte-se para enviar esta O.S.') })()
+          : (() => { throw new Error('Usuário não identificado offline.') })()
+      }
+
+      const user = { id: userId! }
+
+
+      // 2. Gerar UUID e número sequencial da OS (apenas dígitos)
+      // O os_numero usa os últimos 5 dígitos do timestamp para garantir unicidade.
+      // O cto_numero agora é digitado manualmente pelo técnico (número inteiro da caixa).
+      const osId = generateUUID()
+      const osNumeroAuto = String(Date.now()).slice(-5)
+      const now = new Date()
+
+      // 3. Criar a Ordem de Serviço (status: concluida)
+      // Como o fluxo exige que a OS encerre imediatamente ao ser aberta, definimos o status
+      // diretamente como 'concluida' e populamos closed_at.
+      const { error: osError } = await supabase
+        .from('ordens_servico')
+        .insert({
+          id: osId,
+          cto_numero: ctoNumero.trim(),
+          os_numero: osNumeroAuto,
+          empresa_id: empresaId,
+          endereco,
+          lat,
+          lng,
+          tecnico_id: user.id,
+          status: 'concluida',
+          closed_at: now.toISOString(),
+          metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+          observacoes: observations || null,
+        })
+
+      if (osError) {
+        throw new Error(`Erro ao criar O.S.: ${osError.message}`)
+      }
+
+      // 4. Fazer uploads de fotos no Storage e salvar na tabela `os_fotos`
+      // IMPORTANTE: Erros de upload de foto NÃO impedem a criação da OS.
+      // Se a conexão oscilar no envio das imagens, a O.S. principal continua gravada.
+      const fotoErrors: string[] = []
+      const fotos = [
+        { state: fotoPoste, category: 'poste' as const },
+        { state: fotoAberta, category: 'caixa_aberta' as const },
+        { state: fotoFechada, category: 'caixa_fechada' as const },
+        { state: fotoContexto, category: 'contexto' as const },
+      ]
+
+      for (const { state, category } of fotos) {
+        try {
+          // Faz upload do binário para o bucket 'os-fotos' do Supabase Storage
+          const url = await uploadPhotoToStorage(state.file!, osId, category)
+          
+          // Registra o link público e a categoria correspondente no banco
+          const { error: dbError } = await supabase
+            .from('os_fotos')
+            .insert({
+              os_id: osId,
+              url_foto: url,
+              categoria: category,
+            })
+          if (dbError) {
+            fotoErrors.push(`Registro da foto ${category}: ${dbError.message}`)
+          }
+        } catch (uploadErr: any) {
+          console.warn(`Falha no upload da foto ${category}:`, uploadErr)
+          fotoErrors.push(`Upload ${category}: ${uploadErr.message}`)
+        }
+      }
+
+      // 5. Limpar rascunho temporário do IndexedDB para evitar que os campos permaneçam preenchidos
+      await clearDraft('current_draft')
+
+      // 6. Limpar todo o estado em memória (inputs, fotos anexadas e o mapa)
+      resetForm()
+
+      // Exibe mensagem de feedback adequada para o técnico
+      if (fotoErrors.length > 0) {
+        console.warn('Erros parciais no upload de fotos:', fotoErrors)
+        setSuccessMsg(`O.S. criada! (${fotoErrors.length} foto(s) não foram enviadas — podem ser reenviadas depois.)`)
+      } else {
+        setSuccessMsg('Ordem de Serviço criada com sucesso!')
+      }
+
+      // Redireciona o instalador de volta para a tela inicial
+      setTimeout(() => {
+        router.push('/tecnico')
+        router.refresh()
+      }, 1800)
+    } catch (err: any) {
+      console.error(err)
+      setErrorMsg(err.message || 'Erro inesperado ao salvar O.S.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Botão Voltar */}
+      <div className="flex items-center gap-2">
+        <Link
+          href="/tecnico"
+          className="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 active:scale-95 transition-all"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Voltar</span>
+        </Link>
+        <h2 className="text-lg font-black text-white">Nova Instalação</h2>
+      </div>
+
+      {errorMsg && (
+        <div className="flex items-center gap-2 p-4 bg-red-950/20 border border-red-500/35 rounded-xl text-red-400 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="flex items-center gap-2 p-4 bg-emerald-950/20 border border-emerald-500/35 rounded-xl text-emerald-400 text-sm font-semibold">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <Card className="bg-zinc-900 border-zinc-800/80">
+          <CardContent className="p-4 space-y-4">
+
+            {/* Número da CTO (manual) */}
+            <div className="space-y-2">
+              <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
+                Número da CTO *
+              </Label>
+              <Input
+                id="cto_numero"
+                type="number"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                min="1"
+                step="1"
+                value={ctoNumero}
+                onChange={(e) => {
+                  // Aceitar apenas dígitos inteiros
+                  const val = e.target.value.replace(/[^0-9]/g, '')
+                  setCtoNumero(val)
+                }}
+                placeholder="Ex: 25 ou 148"
+                required
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+              <p className="text-[11px] text-zinc-500">Informe o número inteiro da caixa (CTO).</p>
+            </div>
+            
+            {/* Endereço */}
+            <div className="space-y-2">
+              <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
+                Endereço de Instalação *
+              </Label>
+              <Input
+                id="endereco"
+                value={endereco}
+                onChange={(e) => setEndereco(e.target.value)}
+                placeholder="Rua, Número, Bairro"
+                required
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+            </div>
+            
+            {/* GPS Localização */}
+            <div className="pt-2 space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">GPS Coordenadas *</Label>
+                {gpsAccuracy !== null && (
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                    gpsAccuracy <= 30
+                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                      : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                  }`}>
+                    Precisão: {gpsAccuracy.toFixed(1)}m
+                  </span>
+                )}
+              </div>
+
+              {gpsAccuracy !== null && gpsAccuracy > 30 && (
+                <div className="flex items-start gap-2 p-3 bg-red-950/20 border border-red-500/20 rounded-lg text-red-400 text-xs">
+                  <AlertTriangle className="h-4.5 w-4.5 shrink-0" />
+                  <span>Sinal de GPS fraco ({gpsAccuracy.toFixed(1)}m). Tente ir para um local mais aberto antes de salvar.</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  placeholder="Latitude"
+                  value={lat !== null ? lat.toFixed(6) : ''}
+                  disabled
+                  className="bg-zinc-950 border-zinc-800 text-zinc-400 font-mono text-xs h-11"
+                />
+                <Input
+                  placeholder="Longitude"
+                  value={lng !== null ? lng.toFixed(6) : ''}
+                  disabled
+                  className="bg-zinc-950 border-zinc-800 text-zinc-400 font-mono text-xs h-11"
+                />
+              </div>
+
+              <Button
+                type="button"
+                onClick={handleCaptureLocation}
+                disabled={gpsLoading}
+                className="w-full h-11 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-zinc-750 font-bold text-sm rounded-xl active:scale-95"
+              >
+                {gpsLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Obtendo GPS...
+                  </>
+                ) : (
+                  <>
+                    <MapPin className="h-4.5 w-4.5 mr-2" />
+                    Capturar Minha Localização
+                  </>
+                )}
+              </Button>
+
+              {lat !== null && lng !== null && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex justify-between items-center text-xs text-zinc-400 font-semibold px-1">
+                    <span>Arraste o pin no mapa para ajustar</span>
+                    <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800/30 px-1.5 py-0.5 rounded font-bold">Ajustável</span>
+                  </div>
+                  <div 
+                    id="map" 
+                    className="h-48 w-full rounded-xl border border-zinc-800/80 overflow-hidden relative z-10"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Cabos Utilizados (Metros) */}
+            <div className="space-y-2">
+              <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
+                Cabos Utilizados (Metros)
+              </Label>
+              <Input
+                id="metros_cabo"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={metrosCabo}
+                onChange={(e) => setMetrosCabo(e.target.value)}
+                placeholder="Ex: 150 ou 75.5"
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+              <p className="text-[11px] text-zinc-500">Informe a metragem de cabo utilizada na instalação.</p>
+            </div>
+
+            {/* Observações */}
+            <div className="space-y-2">
+              <Label htmlFor="observacoes" className="text-sm font-bold text-zinc-300">
+                Observações do Serviço
+              </Label>
+              <textarea
+                id="observacoes"
+                value={observations}
+                onChange={(e) => setObservations(e.target.value)}
+                placeholder="Qualquer detalhe extra sobre a instalação"
+                rows={2}
+                className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-zinc-100 placeholder:text-zinc-650 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium"
+              />
+            </div>
+
+          </CardContent>
+        </Card>
+
+        {/* FOTOS OBRIGATÓRIAS */}
+        <Card className="bg-zinc-900 border-zinc-800/80">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-extrabold uppercase tracking-wider text-zinc-400">
+              Fotos Comprobatórias (Obrigatórias)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-4">
+            
+            {/* Foto 1: Poste */}
+            <div className="space-y-2 border-b border-zinc-850 pb-4">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">1. Foto do Poste *</Label>
+                {fotoPoste.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+              </div>
+              <div className="flex gap-3 items-center">
+                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                  {fotoPoste.preview ? (
+                    <img src={fotoPoste.preview} alt="Poste" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-6 w-6 text-zinc-700" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-poste')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
+                    {fotoPoste.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                    Tirar Foto do Poste
+                  </Button>
+                  <input
+                    id="input-foto-poste"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handlePhotoChange(e, setFotoPoste)}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Foto 2: Caixa Aberta */}
+            <div className="space-y-2 border-b border-zinc-850 pb-4">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">2. Foto da Caixa Aberta (Fusão/Splitt) *</Label>
+                {fotoAberta.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+              </div>
+              <div className="flex gap-3 items-center">
+                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                  {fotoAberta.preview ? (
+                    <img src={fotoAberta.preview} alt="Caixa Aberta" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-6 w-6 text-zinc-700" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-aberta')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
+                    {fotoAberta.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                    Tirar Foto Interna
+                  </Button>
+                  <input
+                    id="input-foto-aberta"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handlePhotoChange(e, setFotoAberta)}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Foto 3: Caixa Fechada */}
+            <div className="space-y-2 border-b border-zinc-850 pb-4">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">3. Foto da Caixa Fechada (Identificação) *</Label>
+                {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+              </div>
+              <div className="flex gap-3 items-center">
+                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                  {fotoFechada.preview ? (
+                    <img src={fotoFechada.preview} alt="Caixa Fechada" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-6 w-6 text-zinc-700" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-fechada')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
+                    {fotoFechada.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                    Tirar Foto Externa
+                  </Button>
+                  <input
+                    id="input-foto-fechada"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handlePhotoChange(e, setFotoFechada)}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Foto 4: Potência da Caixa */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">4. Foto da Potência da Caixa *</Label>
+                {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+              </div>
+              <div className="flex gap-3 items-center">
+                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                  {fotoContexto.preview ? (
+                    <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-6 w-6 text-zinc-700" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Button
+                    type="button"
+                    onClick={() => document.getElementById('input-foto-contexto')?.click()}
+                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
+                  >
+                    {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                    Tirar Foto da Potência
+                  </Button>
+                  <input
+                    id="input-foto-contexto"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handlePhotoChange(e, setFotoContexto)}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+          </CardContent>
+        </Card>
+
+        {/* Indicador offline */}
+        {typeof window !== 'undefined' && !navigator.onLine && (
+          <div className="flex items-center gap-2 p-3 bg-amber-950/30 border border-amber-700/30 rounded-xl text-amber-300 text-xs font-semibold">
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>Sem conexão — a O.S. será salva no celular e enviada automaticamente quando recuperar sinal.</span>
+          </div>
+        )}
+
+        {/* Salvar Ordem de Serviço */}
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="w-full h-14 bg-cyan-600 hover:bg-cyan-500 text-white font-black text-lg rounded-2xl active:scale-[0.98] transition-all shadow-lg shadow-cyan-900/30 disabled:opacity-50"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              Salvando...
+            </>
+          ) : (
+            'Salvar e Iniciar Instalação'
+          )}
+        </Button>
+      </form>
+    </div>
+  )
+}
