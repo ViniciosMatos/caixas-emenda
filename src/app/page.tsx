@@ -30,6 +30,10 @@ export default function LoginPage() {
         setError(response.error)
       }
     } catch (err: any) {
+      // Next.js redirect() throws a special error — must re-throw it
+      if (err?.digest?.startsWith('NEXT_REDIRECT')) {
+        throw err
+      }
       setError(err?.message || 'Ocorreu um erro ao fazer login.')
     } finally {
       setLoading(false)
