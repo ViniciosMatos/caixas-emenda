@@ -5,7 +5,8 @@ import OSTableClient from './OSTableClient'
 // Tipagem dos dados que chegam do Supabase para a tabela
 export interface OSRow {
   id: string
-  cto_numero: string
+  tipo_servico: 'abertura_cto' | 'validacao' | 'rompimento'
+  cto_numero: string | null
   os_numero: string | null
   endereco: string
   lat?: number | null
@@ -41,6 +42,7 @@ export default async function OrdensDeServicoPage() {
     .from('ordens_servico')
     .select(`
       id,
+      tipo_servico,
       cto_numero,
       os_numero,
       endereco,
@@ -63,6 +65,7 @@ export default async function OrdensDeServicoPage() {
   // Normalizar os dados para o client component
   const rows: OSRow[] = (ordens || []).map((os: any) => ({
     id: os.id,
+    tipo_servico: os.tipo_servico || 'abertura_cto',
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,

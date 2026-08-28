@@ -7,14 +7,15 @@ import Dexie, { type Table } from 'dexie';
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 export interface FotoOffline {
-  categoria: 'poste' | 'caixa_aberta' | 'caixa_fechada' | 'contexto';
+  categoria: 'poste' | 'caixa_aberta' | 'caixa_fechada' | 'contexto' | 'cabo_inicial' | 'cabo_final';
   /** data:image/jpeg;base64,... */
   base64: string;
   nome: string;
 }
 
 export interface DadosOS {
-  cto_numero: string;
+  tipo_servico?: 'abertura_cto' | 'validacao' | 'rompimento';
+  cto_numero: string | null;
   os_numero: string;
   empresa_id: string;
   endereco: string;

@@ -5,7 +5,8 @@ import OSDetailClient from './OSDetailClient'
 // Tipagem completa dos detalhes da O.S.
 export interface OSDetail {
   id: string
-  cto_numero: string
+  tipo_servico: 'abertura_cto' | 'validacao' | 'rompimento'
+  cto_numero: string | null
   os_numero: string | null
   endereco: string
   lat: number | null
@@ -45,6 +46,7 @@ export default async function OSDetailPage({
     .from('ordens_servico')
     .select(`
       id,
+      tipo_servico,
       cto_numero,
       os_numero,
       endereco,
@@ -74,6 +76,7 @@ export default async function OSDetailPage({
   // Montar o objeto completo
   const detail: OSDetail = {
     id: os.id,
+    tipo_servico: os.tipo_servico,
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,

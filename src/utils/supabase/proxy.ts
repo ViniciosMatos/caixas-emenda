@@ -29,9 +29,13 @@ export async function updateSession(request: NextRequest) {
 
   // IMPORTANTE: Não execute o código abaixo se a rota for um asset estático ou favicon
   // O getUser() recupera o usuário e atualiza a sessão caso ela esteja expirando.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  let user = null
+  try {
+    const { data } = await supabase.auth.getUser()
+    user = data.user
+  } catch (error) {
+    console.warn('Erro ao verificar usuário no proxy (sessão possivelmente expirada):', error)
+  }
 
   // Se o usuário não estiver autenticado e tentar acessar rotas restritas de técnico ou coordenador, redirecione para login.
   const path = request.nextUrl.pathname

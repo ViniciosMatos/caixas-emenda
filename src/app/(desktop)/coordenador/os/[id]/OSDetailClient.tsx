@@ -23,6 +23,8 @@ const FOTO_LABELS: Record<string, string> = {
   caixa_aberta: 'Caixa Aberta',
   caixa_fechada: 'Caixa Fechada',
   contexto: 'Potência da Caixa',
+  cabo_inicial: 'Cabo Inicial',
+  cabo_final: 'Cabo Final',
 }
 
 // Estilos dos badges de status
@@ -35,6 +37,12 @@ const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
 
 interface Props {
   os: OSDetail
+}
+
+const TIPO_SERVICO_LABELS: Record<string, string> = {
+  abertura_cto: 'Abertura de CTO',
+  validacao: 'Validação',
+  rompimento: 'Rompimento'
 }
 
 export default function OSDetailClient({ os }: Props) {
@@ -127,12 +135,17 @@ export default function OSDetailClient({ os }: Props) {
               <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</p>
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</p>
+                      <span className="text-[10px] bg-cyan-950/40 text-cyan-400 border border-cyan-800/40 px-2 py-0.5 rounded-full font-bold">
+                        {TIPO_SERVICO_LABELS[os.tipo_servico] || os.tipo_servico}
+                      </span>
+                    </div>
                     <h2 className="text-3xl font-black text-white mt-1">OS #{os.os_numero || '—'}</h2>
                   </div>
                   <div className="text-right">
                     <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider">CTO</p>
-                    <p className="text-xl font-black text-cyan-400 mt-1">CTO {os.cto_numero}</p>
+                    <p className="text-xl font-black text-cyan-400 mt-1">{os.cto_numero ? `CTO ${os.cto_numero}` : '—'}</p>
                   </div>
                 </div>
 
@@ -204,10 +217,12 @@ export default function OSDetailClient({ os }: Props) {
                 <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-3">
                   <div className="flex items-center gap-2">
                     <Wrench className="h-4 w-4 text-cyan-400" />
-                    <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Cabos Utilizados</h3>
+                    <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
+                      {os.tipo_servico === 'rompimento' ? 'Metragem do Trecho' : 'Cabos Utilizados'}
+                    </h3>
                   </div>
                   <p className="text-zinc-300 text-sm font-medium whitespace-pre-wrap">
-                    {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} metros de cabo utilizados` : 'Nenhuma metragem registrada.'}
+                    {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} metros registrados` : 'Nenhuma metragem registrada.'}
                   </p>
                 </div>
 

@@ -15,6 +15,13 @@ export default function OSTableClient({ ordens }: Props) {
   const [searchText, setSearchText] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  const [filterTipo, setFilterTipo] = useState<string>('todos')
+
+  const TIPO_LABELS: Record<string, string> = {
+    abertura_cto: 'Abertura de CTO',
+    validacao: 'Validação',
+    rompimento: 'Rompimento',
+  }
 
   // Filtrar ordens com base nos critérios
   const filtered = useMemo(() => {
@@ -38,9 +45,14 @@ export default function OSTableClient({ ordens }: Props) {
         if (osDate > dateTo) return false
       }
 
+      // Filtro de tipo de serviço
+      if (filterTipo !== 'todos') {
+        if (os.tipo_servico !== filterTipo) return false
+      }
+
       return true
     })
-  }, [ordens, searchText, dateFrom, dateTo])
+  }, [ordens, searchText, dateFrom, dateTo, filterTipo])
 
   function handleExportExcel() {
     if (filtered.length === 0) return
@@ -48,6 +60,7 @@ export default function OSTableClient({ ordens }: Props) {
     const headers = [
       'Data',
       'OS Numero',
+      'Tipo de Servico',
       'CTO',
       'Tecnico',
       'Endereco',
@@ -61,7 +74,8 @@ export default function OSTableClient({ ordens }: Props) {
     const rows = filtered.map(os => [
       new Date(os.created_at).toLocaleDateString('pt-BR'),
       os.os_numero || '',
-      `CTO ${os.cto_numero || ''}`,
+      TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
+      os.cto_numero ? `CTO ${os.cto_numero}` : '',
       os.tecnico?.nome || 'Sem técnico',
       os.endereco || '',
       os.lat ? os.lat.toString() : '',
@@ -115,7 +129,7 @@ export default function OSTableClient({ ordens }: Props) {
 
       {/* Barra de Filtros */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           {/* Busca por texto */}
           <div className="space-y-1.5">
             <label className="text-zinc-500 text-xs font-bold uppercase tracking-wider block">Filtro Geral</label>
@@ -158,6 +172,21 @@ export default function OSTableClient({ ordens }: Props) {
               />
             </div>
           </div>
+
+          {/* Tipo de Serviço */}
+          <div className="space-y-1.5">
+            <label className="text-zinc-500 text-xs font-bold uppercase tracking-wider block">Tipo de Serviço</label>
+            <select
+              value={filterTipo}
+              onChange={(e) => setFilterTipo(e.target.value)}
+              className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-cyan-500/50 font-medium"
+            >
+              <option value="todos">Todos</option>
+              <option value="abertura_cto">🔧 Abertura de CTO</option>
+              <option value="validacao">✅ Validação</option>
+              <option value="rompimento">⚡ Rompimento</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -175,6 +204,7 @@ export default function OSTableClient({ ordens }: Props) {
                 <tr className="border-b border-zinc-800 bg-zinc-900/60">
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">OS</th>
+                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">CTO</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Local</th>
@@ -194,8 +224,19 @@ export default function OSTableClient({ ordens }: Props) {
                     <td className="px-5 py-3.5 text-zinc-200 font-bold whitespace-nowrap">
                       {os.os_numero || '—'}
                     </td>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        os.tipo_servico === 'rompimento'
+                          ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                          : os.tipo_servico === 'validacao'
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                      }`}>
+                        {TIPO_LABELS[os.tipo_servico] || os.tipo_servico}
+                      </span>
+                    </td>
                     <td className="px-5 py-3.5 text-cyan-400 font-bold whitespace-nowrap">
-                      CTO {os.cto_numero}
+                      {os.cto_numero ? `CTO ${os.cto_numero}` : '—'}
                     </td>
                     <td className="px-5 py-3.5 text-zinc-300 font-medium whitespace-nowrap">
                       {os.tecnico?.nome || 'Sem técnico'}

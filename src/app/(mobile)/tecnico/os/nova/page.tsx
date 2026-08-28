@@ -171,6 +171,7 @@ export default function NovaOS() {
   const [lng, setLng] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
   const [observations, setObservations] = useState('')
+  const [tipoServico, setTipoServico] = useState<'abertura_cto' | 'validacao' | 'rompimento'>('abertura_cto')
 
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
@@ -181,6 +182,9 @@ export default function NovaOS() {
   const [fotoAberta, setFotoAberta] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoFechada, setFotoFechada] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoContexto, setFotoContexto] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  // Imagens para Rompimento
+  const [fotoCaboInicial, setFotoCaboInicial] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoCaboFinal, setFotoCaboFinal] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
 
   // Status de submissão do formulário
   const [submitting, setSubmitting] = useState(false)
@@ -192,45 +196,19 @@ export default function NovaOS() {
     async function restoreDraft() {
       const draft = await getDraft('current_draft');
       if (draft) {
+        if (draft.tipoServico) setTipoServico(draft.tipoServico);
         if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
         if (draft.endereco) setEndereco(draft.endereco);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
         if (draft.observations) setObservations(draft.observations);
-
-        if (draft.fotoPosteFile) {
-          setFotoPoste({
-            file: draft.fotoPosteFile,
-            preview: URL.createObjectURL(draft.fotoPosteFile),
-            uploading: false,
-            url: null
-          });
-        }
-        if (draft.fotoAbertaFile) {
-          setFotoAberta({
-            file: draft.fotoAbertaFile,
-            preview: URL.createObjectURL(draft.fotoAbertaFile),
-            uploading: false,
-            url: null
-          });
-        }
-        if (draft.fotoFechadaFile) {
-          setFotoFechada({
-            file: draft.fotoFechadaFile,
-            preview: URL.createObjectURL(draft.fotoFechadaFile),
-            uploading: false,
-            url: null
-          });
-        }
-        if (draft.fotoContextoFile) {
-          setFotoContexto({
-            file: draft.fotoContextoFile,
-            preview: URL.createObjectURL(draft.fotoContextoFile),
-            uploading: false,
-            url: null
-          });
-        }
+        if (draft.fotoPosteFile) setFotoPoste({ file: draft.fotoPosteFile, preview: URL.createObjectURL(draft.fotoPosteFile), uploading: false, url: null });
+        if (draft.fotoAbertaFile) setFotoAberta({ file: draft.fotoAbertaFile, preview: URL.createObjectURL(draft.fotoAbertaFile), uploading: false, url: null });
+        if (draft.fotoFechadaFile) setFotoFechada({ file: draft.fotoFechadaFile, preview: URL.createObjectURL(draft.fotoFechadaFile), uploading: false, url: null });
+        if (draft.fotoContextoFile) setFotoContexto({ file: draft.fotoContextoFile, preview: URL.createObjectURL(draft.fotoContextoFile), uploading: false, url: null });
+        if (draft.fotoCaboInicialFile) setFotoCaboInicial({ file: draft.fotoCaboInicialFile, preview: URL.createObjectURL(draft.fotoCaboInicialFile), uploading: false, url: null });
+        if (draft.fotoCaboFinalFile) setFotoCaboFinal({ file: draft.fotoCaboFinalFile, preview: URL.createObjectURL(draft.fotoCaboFinalFile), uploading: false, url: null });
       }
     }
     restoreDraft();
@@ -238,11 +216,12 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!ctoNumero && !endereco && !lat && !lng && !metrosCabo && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
       return;
     }
 
     const draftData = {
+      tipoServico,
       ctoNumero,
       endereco,
       lat,
@@ -252,11 +231,13 @@ export default function NovaOS() {
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
       fotoFechadaFile: fotoFechada.file,
-      fotoContextoFile: fotoContexto.file
+      fotoContextoFile: fotoContexto.file,
+      fotoCaboInicialFile: fotoCaboInicial.file,
+      fotoCaboFinalFile: fotoCaboFinal.file,
     };
 
     saveDraft('current_draft', draftData);
-  }, [ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file]);
+  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -467,6 +448,7 @@ export default function NovaOS() {
   }
 
   function resetForm() {
+    setTipoServico('abertura_cto')
     setCtoNumero('')
     setEndereco('')
     setLat(null)
@@ -478,9 +460,10 @@ export default function NovaOS() {
     setFotoAberta({ file: null, preview: null, uploading: false, url: null })
     setFotoFechada({ file: null, preview: null, uploading: false, url: null })
     setFotoContexto({ file: null, preview: null, uploading: false, url: null })
+    setFotoCaboInicial({ file: null, preview: null, uploading: false, url: null })
+    setFotoCaboFinal({ file: null, preview: null, uploading: false, url: null })
     setErrorMsg(null)
     setSuccessMsg(null)
-    // Destroy the Leaflet map instance so it re-creates on next GPS capture
     if (mapRef.current) {
       mapRef.current.remove()
       mapRef.current = null
@@ -493,10 +476,12 @@ export default function NovaOS() {
     setErrorMsg(null)
     setSuccessMsg(null)
 
-    // Validações
-    if (!ctoNumero || !Number.isInteger(Number(ctoNumero)) || Number(ctoNumero) <= 0) {
-      setErrorMsg('Informe o número da CTO (apenas números inteiros positivos).')
-      return
+    // CTO obrigatória apenas para abertura e validação
+    if (tipoServico !== 'rompimento') {
+      if (!ctoNumero.trim()) {
+        setErrorMsg('Informe o número/identificador da CTO.')
+        return
+      }
     }
 
     if (!endereco) {
@@ -514,9 +499,28 @@ export default function NovaOS() {
       return
     }
 
-    if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file || !fotoContexto.file) {
-      setErrorMsg('Todas as 4 fotos (Poste, Caixa Aberta, Caixa Fechada e Potência da Caixa) são obrigatórias.')
+    // Metragem obrigatória em todos os tipos
+    if (!metrosCabo || parseFloat(metrosCabo) < 0) {
+      setErrorMsg('Informe a metragem de cabo utilizada (obrigatório).')
       return
+    }
+
+    // Validação de fotos por tipo
+    if (tipoServico === 'rompimento') {
+      if (!fotoCaboInicial.file || !fotoCaboFinal.file) {
+        setErrorMsg('Para rompimento, informe as fotos do Cabo Inicial e Cabo Final.')
+        return
+      }
+    } else if (tipoServico === 'validacao') {
+      if (!fotoPoste.file || !fotoFechada.file || !fotoContexto.file) {
+        setErrorMsg('Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
+        return
+      }
+    } else {
+      if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file || !fotoContexto.file) {
+        setErrorMsg('Todas as 4 fotos (Poste, Caixa Aberta, Caixa Fechada e Potência da Caixa) são obrigatórias.')
+        return
+      }
     }
 
     setSubmitting(true)
@@ -541,13 +545,25 @@ export default function NovaOS() {
         } catch { /* usa cache */ }
 
         // Comprimir e converter fotos para base64
-        const fotosOffline = []
-        const fotosList = [
-          { file: fotoPoste.file!, categoria: 'poste' as const },
-          { file: fotoAberta.file!, categoria: 'caixa_aberta' as const },
-          { file: fotoFechada.file!, categoria: 'caixa_fechada' as const },
-          { file: fotoContexto.file!, categoria: 'contexto' as const },
-        ]
+        const fotosOffline: any[] = []
+        const fotosList: { file: File; categoria: string }[] =
+          tipoServico === 'rompimento'
+            ? [
+                { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
+                { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
+              ]
+            : tipoServico === 'validacao'
+            ? [
+                { file: fotoPoste.file!, categoria: 'poste' },
+                { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                { file: fotoContexto.file!, categoria: 'contexto' },
+              ]
+            : [
+                { file: fotoPoste.file!, categoria: 'poste' },
+                { file: fotoAberta.file!, categoria: 'caixa_aberta' },
+                { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                { file: fotoContexto.file!, categoria: 'contexto' },
+              ]
 
         for (const { file, categoria } of fotosList) {
           const base64 = await fileToBase64(file)
@@ -558,14 +574,15 @@ export default function NovaOS() {
         await db.ordens_pendentes.add({
           localId: osId,
           dados_os: {
-            cto_numero: ctoNumero.trim(),
+            tipo_servico: tipoServico,
+            cto_numero: ctoNumero.trim() || null,
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
             endereco,
             lat: lat!,
             lng: lng!,
             tecnico_id: tecnicoId,
-            metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+            metros_cabo_utilizados: parseFloat(metrosCabo),
             observacoes: observations || null,
           },
           fotos: fotosOffline,
@@ -655,7 +672,8 @@ export default function NovaOS() {
         .from('ordens_servico')
         .insert({
           id: osId,
-          cto_numero: ctoNumero.trim(),
+          tipo_servico: tipoServico,
+          cto_numero: ctoNumero.trim() || null,
           os_numero: osNumeroAuto,
           empresa_id: empresaId,
           endereco,
@@ -664,7 +682,7 @@ export default function NovaOS() {
           tecnico_id: user.id,
           status: 'concluida',
           closed_at: now.toISOString(),
-          metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+          metros_cabo_utilizados: parseFloat(metrosCabo),
           observacoes: observations || null,
         })
 
@@ -676,12 +694,24 @@ export default function NovaOS() {
       // IMPORTANTE: Erros de upload de foto NÃO impedem a criação da OS.
       // Se a conexão oscilar no envio das imagens, a O.S. principal continua gravada.
       const fotoErrors: string[] = []
-      const fotos = [
-        { state: fotoPoste, category: 'poste' as const },
-        { state: fotoAberta, category: 'caixa_aberta' as const },
-        { state: fotoFechada, category: 'caixa_fechada' as const },
-        { state: fotoContexto, category: 'contexto' as const },
-      ]
+      const fotos: { state: PhotoState; category: string }[] =
+        tipoServico === 'rompimento'
+          ? [
+              { state: fotoCaboInicial, category: 'cabo_inicial' },
+              { state: fotoCaboFinal, category: 'cabo_final' },
+            ]
+          : tipoServico === 'validacao'
+          ? [
+              { state: fotoPoste, category: 'poste' },
+              { state: fotoFechada, category: 'caixa_fechada' },
+              { state: fotoContexto, category: 'contexto' },
+            ]
+          : [
+              { state: fotoPoste, category: 'poste' },
+              { state: fotoAberta, category: 'caixa_aberta' },
+              { state: fotoFechada, category: 'caixa_fechada' },
+              { state: fotoContexto, category: 'contexto' },
+            ]
 
       for (const { state, category } of fotos) {
         try {
@@ -743,7 +773,9 @@ export default function NovaOS() {
           <ArrowLeft className="h-4 w-4" />
           <span>Voltar</span>
         </Link>
-        <h2 className="text-lg font-black text-white">Nova Instalação</h2>
+        <h2 className="text-lg font-black text-white">
+          {tipoServico === 'rompimento' ? 'Registrar Rompimento' : tipoServico === 'validacao' ? 'Registrar Validação' : 'Nova Instalação'}
+        </h2>
       </div>
 
       {errorMsg && (
@@ -764,29 +796,39 @@ export default function NovaOS() {
         <Card className="bg-zinc-900 border-zinc-800/80">
           <CardContent className="p-4 space-y-4">
 
-            {/* Número da CTO (manual) */}
+            {/* Tipo de Serviço */}
+            <div className="space-y-2">
+              <Label htmlFor="tipo_servico" className="text-sm font-bold text-zinc-300">
+                Tipo de Serviço *
+              </Label>
+              <select
+                id="tipo_servico"
+                value={tipoServico}
+                onChange={(e) => setTipoServico(e.target.value as typeof tipoServico)}
+                className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              >
+                <option value="abertura_cto">🔧 Abertura de CTO</option>
+                <option value="validacao">✅ Validação</option>
+                <option value="rompimento">⚡ Rompimento</option>
+              </select>
+            </div>
+
+            {/* Número da CTO */}
             <div className="space-y-2">
               <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
-                Número da CTO *
+                Número da CTO{tipoServico !== 'rompimento' ? ' *' : ' (opcional)'}
               </Label>
               <Input
                 id="cto_numero"
-                type="number"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                min="1"
-                step="1"
+                type="text"
                 value={ctoNumero}
-                onChange={(e) => {
-                  // Aceitar apenas dígitos inteiros
-                  const val = e.target.value.replace(/[^0-9]/g, '')
-                  setCtoNumero(val)
-                }}
-                placeholder="Ex: 25 ou 148"
-                required
+                onChange={(e) => setCtoNumero(e.target.value)}
+                placeholder="Ex: 2-8-cto 11"
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
-              <p className="text-[11px] text-zinc-500">Informe o número inteiro da caixa (CTO).</p>
+              <p className="text-[11px] text-zinc-500">
+                {tipoServico === 'rompimento' ? 'Informe se aplicável.' : 'Informe o identificador da CTO (letras, números e símbolos).'}
+              </p>
             </div>
             
             {/* Endereço */}
@@ -828,16 +870,20 @@ export default function NovaOS() {
 
               <div className="grid grid-cols-2 gap-3">
                 <Input
+                  type="number"
+                  step="any"
                   placeholder="Latitude"
-                  value={lat !== null ? lat.toFixed(6) : ''}
-                  disabled
-                  className="bg-zinc-950 border-zinc-800 text-zinc-400 font-mono text-xs h-11"
+                  value={lat !== null ? lat : ''}
+                  onChange={(e) => setLat(e.target.value ? parseFloat(e.target.value) : null)}
+                  className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
                 />
                 <Input
+                  type="number"
+                  step="any"
                   placeholder="Longitude"
-                  value={lng !== null ? lng.toFixed(6) : ''}
-                  disabled
-                  className="bg-zinc-950 border-zinc-800 text-zinc-400 font-mono text-xs h-11"
+                  value={lng !== null ? lng : ''}
+                  onChange={(e) => setLng(e.target.value ? parseFloat(e.target.value) : null)}
+                  className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
                 />
               </div>
 
@@ -874,10 +920,10 @@ export default function NovaOS() {
               )}
             </div>
 
-            {/* Cabos Utilizados (Metros) */}
+            {/* Cabos Utilizados (Metros) - OBRIGATÓRIO */}
             <div className="space-y-2">
               <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
-                Cabos Utilizados (Metros)
+                {tipoServico === 'rompimento' ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
               </Label>
               <Input
                 id="metros_cabo"
@@ -888,9 +934,12 @@ export default function NovaOS() {
                 value={metrosCabo}
                 onChange={(e) => setMetrosCabo(e.target.value)}
                 placeholder="Ex: 150 ou 75.5"
+                required
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
-              <p className="text-[11px] text-zinc-500">Informe a metragem de cabo utilizada na instalação.</p>
+              <p className="text-[11px] text-zinc-500">
+                {tipoServico === 'rompimento' ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
+              </p>
             </div>
 
             {/* Observações */}
@@ -919,146 +968,162 @@ export default function NovaOS() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 space-y-4">
-            
-            {/* Foto 1: Poste */}
-            <div className="space-y-2 border-b border-zinc-850 pb-4">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-zinc-300">1. Foto do Poste *</Label>
-                {fotoPoste.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-              </div>
-              <div className="flex gap-3 items-center">
-                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                  {fotoPoste.preview ? (
-                    <img src={fotoPoste.preview} alt="Poste" className="h-full w-full object-cover" />
-                  ) : (
-                    <Camera className="h-6 w-6 text-zinc-700" />
-                  )}
-                </div>
-                <div className="flex-1">
-                  <Button
-                    type="button"
-                    onClick={() => document.getElementById('input-foto-poste')?.click()}
-                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
-                  >
-                    {fotoPoste.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                    Tirar Foto do Poste
-                  </Button>
-                  <input
-                    id="input-foto-poste"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handlePhotoChange(e, setFotoPoste)}
-                    className="hidden"
-                  />
-                </div>
-              </div>
-            </div>
 
-            {/* Foto 2: Caixa Aberta */}
-            <div className="space-y-2 border-b border-zinc-850 pb-4">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-zinc-300">2. Foto da Caixa Aberta (Fusão/Splitt) *</Label>
-                {fotoAberta.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-              </div>
-              <div className="flex gap-3 items-center">
-                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                  {fotoAberta.preview ? (
-                    <img src={fotoAberta.preview} alt="Caixa Aberta" className="h-full w-full object-cover" />
-                  ) : (
-                    <Camera className="h-6 w-6 text-zinc-700" />
-                  )}
+            {tipoServico === 'rompimento' ? (
+              <>
+                {/* Cabo Inicial */}
+                <div className="space-y-2 border-b border-zinc-800 pb-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">1. Foto do Cabo Inicial *</Label>
+                    {fotoCaboInicial.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoCaboInicial.preview ? (
+                        <img src={fotoCaboInicial.preview} alt="Cabo Inicial" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-cabo-inicial')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoCaboInicial.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Foto do Cabo Inicial
+                      </Button>
+                      <input id="input-foto-cabo-inicial" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoCaboInicial)} className="hidden" />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex-1">
-                  <Button
-                    type="button"
-                    onClick={() => document.getElementById('input-foto-aberta')?.click()}
-                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
-                  >
-                    {fotoAberta.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                    Tirar Foto Interna
-                  </Button>
-                  <input
-                    id="input-foto-aberta"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handlePhotoChange(e, setFotoAberta)}
-                    className="hidden"
-                  />
-                </div>
-              </div>
-            </div>
 
-            {/* Foto 3: Caixa Fechada */}
-            <div className="space-y-2 border-b border-zinc-850 pb-4">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-zinc-300">3. Foto da Caixa Fechada (Identificação) *</Label>
-                {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-              </div>
-              <div className="flex gap-3 items-center">
-                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                  {fotoFechada.preview ? (
-                    <img src={fotoFechada.preview} alt="Caixa Fechada" className="h-full w-full object-cover" />
-                  ) : (
-                    <Camera className="h-6 w-6 text-zinc-700" />
-                  )}
+                {/* Cabo Final */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">2. Foto do Cabo Final *</Label>
+                    {fotoCaboFinal.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoCaboFinal.preview ? (
+                        <img src={fotoCaboFinal.preview} alt="Cabo Final" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-cabo-final')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoCaboFinal.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Foto do Cabo Final
+                      </Button>
+                      <input id="input-foto-cabo-final" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoCaboFinal)} className="hidden" />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex-1">
-                  <Button
-                    type="button"
-                    onClick={() => document.getElementById('input-foto-fechada')?.click()}
-                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
-                  >
-                    {fotoFechada.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                    Tirar Foto Externa
-                  </Button>
-                  <input
-                    id="input-foto-fechada"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handlePhotoChange(e, setFotoFechada)}
-                    className="hidden"
-                  />
+              </>
+            ) : (
+              <>
+                {/* Foto Poste — sempre */}
+                <div className="space-y-2 border-b border-zinc-800 pb-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">1. Foto do Poste *</Label>
+                    {fotoPoste.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoPoste.preview ? (
+                        <img src={fotoPoste.preview} alt="Poste" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-poste')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoPoste.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Tirar Foto do Poste
+                      </Button>
+                      <input id="input-foto-poste" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoPoste)} className="hidden" />
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Foto 4: Potência da Caixa */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-zinc-300">4. Foto da Potência da Caixa *</Label>
-                {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-              </div>
-              <div className="flex gap-3 items-center">
-                <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                  {fotoContexto.preview ? (
-                    <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
-                  ) : (
-                    <Camera className="h-6 w-6 text-zinc-700" />
-                  )}
+                {/* Foto Caixa Aberta — apenas abertura_cto */}
+                {tipoServico === 'abertura_cto' && (
+                  <div className="space-y-2 border-b border-zinc-800 pb-4">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-sm font-bold text-zinc-300">2. Foto da Caixa Aberta (Fusão/Splitter) *</Label>
+                      {fotoAberta.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                    </div>
+                    <div className="flex gap-3 items-center">
+                      <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                        {fotoAberta.preview ? (
+                          <img src={fotoAberta.preview} alt="Caixa Aberta" className="h-full w-full object-cover" />
+                        ) : (
+                          <Camera className="h-6 w-6 text-zinc-700" />
+                        )}
+                      </div>
+                      <div className="flex-1">
+                        <Button type="button" onClick={() => document.getElementById('input-foto-aberta')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                          {fotoAberta.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                          Tirar Foto Interna
+                        </Button>
+                        <input id="input-foto-aberta" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoAberta)} className="hidden" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Foto Caixa Fechada — sempre */}
+                <div className="space-y-2 border-b border-zinc-800 pb-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">
+                      {tipoServico === 'abertura_cto' ? '3.' : '2.'} Foto da Caixa Fechada (Identificação) *
+                    </Label>
+                    {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoFechada.preview ? (
+                        <img src={fotoFechada.preview} alt="Caixa Fechada" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-fechada')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoFechada.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Tirar Foto Externa
+                      </Button>
+                      <input id="input-foto-fechada" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoFechada)} className="hidden" />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex-1">
-                  <Button
-                    type="button"
-                    onClick={() => document.getElementById('input-foto-contexto')?.click()}
-                    className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all"
-                  >
-                    {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                    Tirar Foto da Potência
-                  </Button>
-                  <input
-                    id="input-foto-contexto"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handlePhotoChange(e, setFotoContexto)}
-                    className="hidden"
-                  />
+
+                {/* Foto Potência — sempre */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">
+                      {tipoServico === 'abertura_cto' ? '4.' : '3.'} Foto da Potência da Caixa *
+                    </Label>
+                    {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoContexto.preview ? (
+                        <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-contexto')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Tirar Foto da Potência
+                      </Button>
+                      <input id="input-foto-contexto" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoContexto)} className="hidden" />
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
 
           </CardContent>
         </Card>
@@ -1083,7 +1148,11 @@ export default function NovaOS() {
               Salvando...
             </>
           ) : (
-            'Salvar e Iniciar Instalação'
+            tipoServico === 'rompimento'
+              ? 'Registrar Rompimento'
+              : tipoServico === 'validacao'
+              ? 'Registrar Validação'
+              : 'Salvar e Iniciar Instalação'
           )}
         </Button>
       </form>
