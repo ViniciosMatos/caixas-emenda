@@ -91,7 +91,7 @@ function generateUUID(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
     const r = Math.random() * 16 | 0;
     const v = c === 'x' ? r : (r & 0x3 | 0x8);
     return v.toString(16);
@@ -171,12 +171,12 @@ export default function NovaOS() {
   const [lng, setLng] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
   const [observations, setObservations] = useState('')
-  const [tipoServico, setTipoServico] = useState<'abertura_cto' | 'validacao' | 'rompimento'>('abertura_cto')
+  const [tipoServico, setTipoServico] = useState<'abertura_cto' | 'abertura_ceo' | 'validacao' | 'rompimento'>('abertura_cto')
 
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
   const [gpsLoading, setGpsLoading] = useState(false)
-  
+
   // Imagens obrigatórias
   const [fotoPoste, setFotoPoste] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoAberta, setFotoAberta] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
@@ -358,7 +358,7 @@ export default function NovaOS() {
       },
       (error) => {
         console.warn('Falha ao obter localização com alta precisão. Tentando modo de baixa precisão...', error)
-        
+
         // If high accuracy fails (or times out/unavailable), try with enableHighAccuracy: false
         if (error.code === error.TIMEOUT || error.code === error.POSITION_UNAVAILABLE) {
           navigator.geolocation.getCurrentPosition(
@@ -426,7 +426,7 @@ export default function NovaOS() {
   async function uploadPhotoToStorage(file: File, osId: string, typeName: string): Promise<string> {
     const fileExt = file.name.split('.').pop() || 'jpg'
     const fileName = `${osId}/${typeName}_${Date.now()}.${fileExt}`
-    
+
     // Bucket 'os-fotos' deve estar configurado no Supabase
     const { error } = await supabase.storage
       .from('os-fotos')
@@ -476,10 +476,10 @@ export default function NovaOS() {
     setErrorMsg(null)
     setSuccessMsg(null)
 
-    // CTO obrigatória apenas para abertura e validação
+    // CTO/CEO obrigatória apenas para abertura e validação
     if (tipoServico !== 'rompimento') {
       if (!ctoNumero.trim()) {
-        setErrorMsg('Informe o número/identificador da CTO.')
+        setErrorMsg(tipoServico === 'abertura_ceo' ? 'Informe o número/identificador da CEO.' : 'Informe o número/identificador da CTO.')
         return
       }
     }
@@ -549,16 +549,16 @@ export default function NovaOS() {
         const fotosList: { file: File; categoria: string }[] =
           tipoServico === 'rompimento'
             ? [
-                { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
-                { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
-              ]
+              { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
+              { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
+            ]
             : tipoServico === 'validacao'
-            ? [
+              ? [
                 { file: fotoPoste.file!, categoria: 'poste' },
                 { file: fotoFechada.file!, categoria: 'caixa_fechada' },
                 { file: fotoContexto.file!, categoria: 'contexto' },
               ]
-            : [
+              : [
                 { file: fotoPoste.file!, categoria: 'poste' },
                 { file: fotoAberta.file!, categoria: 'caixa_aberta' },
                 { file: fotoFechada.file!, categoria: 'caixa_fechada' },
@@ -697,16 +697,16 @@ export default function NovaOS() {
       const fotos: { state: PhotoState; category: string }[] =
         tipoServico === 'rompimento'
           ? [
-              { state: fotoCaboInicial, category: 'cabo_inicial' },
-              { state: fotoCaboFinal, category: 'cabo_final' },
-            ]
+            { state: fotoCaboInicial, category: 'cabo_inicial' },
+            { state: fotoCaboFinal, category: 'cabo_final' },
+          ]
           : tipoServico === 'validacao'
-          ? [
+            ? [
               { state: fotoPoste, category: 'poste' },
               { state: fotoFechada, category: 'caixa_fechada' },
               { state: fotoContexto, category: 'contexto' },
             ]
-          : [
+            : [
               { state: fotoPoste, category: 'poste' },
               { state: fotoAberta, category: 'caixa_aberta' },
               { state: fotoFechada, category: 'caixa_fechada' },
@@ -717,7 +717,7 @@ export default function NovaOS() {
         try {
           // Faz upload do binário para o bucket 'os-fotos' do Supabase Storage
           const url = await uploadPhotoToStorage(state.file!, osId, category)
-          
+
           // Registra o link público e a categoria correspondente no banco
           const { error: dbError } = await supabase
             .from('os_fotos')
@@ -774,7 +774,7 @@ export default function NovaOS() {
           <span>Voltar</span>
         </Link>
         <h2 className="text-lg font-black text-white">
-          {tipoServico === 'rompimento' ? 'Registrar Rompimento' : tipoServico === 'validacao' ? 'Registrar Validação' : 'Nova Instalação'}
+          {tipoServico === 'rompimento' ? 'Registrar Rompimento' : tipoServico === 'validacao' ? 'Registrar Validação' : tipoServico === 'abertura_ceo' ? 'Abertura de CEO' : 'Nova Instalação'}
         </h2>
       </div>
 
@@ -807,30 +807,31 @@ export default function NovaOS() {
                 onChange={(e) => setTipoServico(e.target.value as typeof tipoServico)}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
-                <option value="abertura_cto">🔧 Abertura de CTO</option>
-                <option value="validacao">✅ Validação</option>
-                <option value="rompimento">⚡ Rompimento</option>
+                <option value="abertura_cto">Abertura de CTO</option>
+                <option value="abertura_ceo">Abertura de CEO</option>
+                <option value="validacao">Validação</option>
+                <option value="rompimento">Rompimento</option>
               </select>
             </div>
 
-            {/* Número da CTO */}
+            {/* Número da CTO/CEO */}
             <div className="space-y-2">
               <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
-                Número da CTO{tipoServico !== 'rompimento' ? ' *' : ' (opcional)'}
+                {tipoServico === 'abertura_ceo' ? 'Número da CEO' : 'Número da CTO'}{tipoServico !== 'rompimento' ? ' *' : ' (opcional)'}
               </Label>
               <Input
                 id="cto_numero"
                 type="text"
                 value={ctoNumero}
                 onChange={(e) => setCtoNumero(e.target.value)}
-                placeholder="Ex: 2-8-cto 11"
+                placeholder={tipoServico === 'abertura_ceo' ? 'Ex: CEO-01' : 'Ex: 2-8-cto 11'}
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
               <p className="text-[11px] text-zinc-500">
-                {tipoServico === 'rompimento' ? 'Informe se aplicável.' : 'Informe o identificador da CTO (letras, números e símbolos).'}
+                {tipoServico === 'rompimento' ? 'Informe se aplicável.' : tipoServico === 'abertura_ceo' ? 'Informe o identificador da CEO (letras, números e símbolos).' : 'Informe o identificador da CTO (letras, números e símbolos).'}
               </p>
             </div>
-            
+
             {/* Endereço */}
             <div className="space-y-2">
               <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
@@ -845,17 +846,16 @@ export default function NovaOS() {
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
             </div>
-            
+
             {/* GPS Localização */}
             <div className="pt-2 space-y-3">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-bold text-zinc-300">GPS Coordenadas *</Label>
                 {gpsAccuracy !== null && (
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    gpsAccuracy <= 30
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${gpsAccuracy <= 30
                       ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                       : 'bg-red-500/10 text-red-400 border border-red-500/20'
-                  }`}>
+                    }`}>
                     Precisão: {gpsAccuracy.toFixed(1)}m
                   </span>
                 )}
@@ -912,8 +912,8 @@ export default function NovaOS() {
                     <span>Arraste o pin no mapa para ajustar</span>
                     <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800/30 px-1.5 py-0.5 rounded font-bold">Ajustável</span>
                   </div>
-                  <div 
-                    id="map" 
+                  <div
+                    id="map"
                     className="h-48 w-full rounded-xl border border-zinc-800/80 overflow-hidden relative z-10"
                   />
                 </div>
@@ -1151,8 +1151,8 @@ export default function NovaOS() {
             tipoServico === 'rompimento'
               ? 'Registrar Rompimento'
               : tipoServico === 'validacao'
-              ? 'Registrar Validação'
-              : 'Salvar e Iniciar Instalação'
+                ? 'Registrar Validação'
+                : 'Salvar e Iniciar Instalação'
           )}
         </Button>
       </form>
