@@ -18,9 +18,14 @@ export default function OSTableClient({ ordens }: Props) {
   const [filterTipo, setFilterTipo] = useState<string>('todos')
 
   const TIPO_LABELS: Record<string, string> = {
-    abertura_cto: 'Abertura de CTO',
-    validacao: 'Validação',
-    rompimento: 'Rompimento',
+    'abertura_ceo': 'Abertura de CEO',
+    'Abertura de CEO': 'Abertura de CEO',
+    'abertura_cto': 'Abertura de CTO',
+    'Abertura de CTO': 'Abertura de CTO',
+    'validacao': 'Validação',
+    'Validação': 'Validação',
+    'rompimento': 'Rompimento',
+    'Rompimento': 'Rompimento',
   }
 
   // Filtrar ordens com base nos critérios
@@ -47,7 +52,8 @@ export default function OSTableClient({ ordens }: Props) {
 
       // Filtro de tipo de serviço
       if (filterTipo !== 'todos') {
-        if (os.tipo_servico !== filterTipo) return false
+        const tipoFormatado = TIPO_LABELS[os.tipo_servico] || os.tipo_servico
+        if (tipoFormatado !== filterTipo) return false
       }
 
       return true
@@ -67,6 +73,7 @@ export default function OSTableClient({ ordens }: Props) {
       'Latitude',
       'Longitude',
       'Metros de Cabo Utilizados',
+      'Potencia (dBm)',
       'Observacoes',
       'Status'
     ]
@@ -75,12 +82,13 @@ export default function OSTableClient({ ordens }: Props) {
       new Date(os.created_at).toLocaleDateString('pt-BR'),
       os.os_numero || '',
       TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
-      os.cto_numero ? `CTO ${os.cto_numero}` : '',
+      os.cto_numero ? `${os.cto_numero}` : '',
       os.tecnico?.nome || 'Sem técnico',
       os.endereco || '',
       os.lat ? os.lat.toString() : '',
       os.lng ? os.lng.toString() : '',
       os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
+      os.potencia != null ? os.potencia.toString() : '',
       os.observacoes || '',
       'Concluída'
     ])
@@ -182,9 +190,10 @@ export default function OSTableClient({ ordens }: Props) {
               className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-cyan-500/50 font-medium"
             >
               <option value="todos">Todos</option>
-              <option value="abertura_cto">🔧 Abertura de CTO</option>
-              <option value="validacao">✅ Validação</option>
-              <option value="rompimento">⚡ Rompimento</option>
+              <option value="Abertura de CTO">🔧 Abertura de CTO</option>
+              <option value="Abertura de CEO">🏢 Abertura de CEO</option>
+              <option value="Validação">✅ Validação</option>
+              <option value="Rompimento">⚡ Rompimento</option>
             </select>
           </div>
         </div>
@@ -205,7 +214,8 @@ export default function OSTableClient({ ordens }: Props) {
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">OS</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">CTO</th>
+                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">CTO/CEO</th>
+                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Potência</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Local</th>
                   <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status</th>
@@ -226,17 +236,28 @@ export default function OSTableClient({ ordens }: Props) {
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        os.tipo_servico === 'rompimento'
+                        os.tipo_servico === 'rompimento' || os.tipo_servico === 'Rompimento'
                           ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                          : os.tipo_servico === 'validacao'
+                          : os.tipo_servico === 'validacao' || os.tipo_servico === 'Validação'
                           ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          : os.tipo_servico === 'abertura_ceo' || os.tipo_servico === 'Abertura de CEO'
+                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
                           : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
                       }`}>
                         {TIPO_LABELS[os.tipo_servico] || os.tipo_servico}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-cyan-400 font-bold whitespace-nowrap">
-                      {os.cto_numero ? `CTO ${os.cto_numero}` : '—'}
+                      {os.cto_numero ? `${os.cto_numero}` : '—'}
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold whitespace-nowrap text-zinc-300">
+                      {os.potencia != null ? (
+                        <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-xs">
+                          {os.potencia} dBm
+                        </span>
+                      ) : (
+                        <span className="text-zinc-600">—</span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-zinc-300 font-medium whitespace-nowrap">
                       {os.tecnico?.nome || 'Sem técnico'}

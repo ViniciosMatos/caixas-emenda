@@ -5,7 +5,7 @@ import OSDetailClient from './OSDetailClient'
 // Tipagem completa dos detalhes da O.S.
 export interface OSDetail {
   id: string
-  tipo_servico: 'abertura_cto' | 'validacao' | 'rompimento'
+  tipo_servico: string
   cto_numero: string | null
   os_numero: string | null
   endereco: string
@@ -13,6 +13,7 @@ export interface OSDetail {
   lng: number | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   metros_cabo_utilizados: number | null
+  potencia: number | null
   observacoes: string | null
   created_at: string
   closed_at: string | null
@@ -54,6 +55,7 @@ export default async function OSDetailPage({
       lng,
       status,
       metros_cabo_utilizados,
+      potencia,
       observacoes,
       created_at,
       closed_at,
@@ -84,6 +86,7 @@ export default async function OSDetailPage({
     lng: os.lng,
     status: os.status,
     metros_cabo_utilizados: os.metros_cabo_utilizados,
+    potencia: os.potencia,
     observacoes: os.observacoes,
     created_at: os.created_at,
     closed_at: os.closed_at,

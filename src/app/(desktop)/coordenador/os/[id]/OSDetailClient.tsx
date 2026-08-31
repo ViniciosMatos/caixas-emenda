@@ -14,6 +14,7 @@ import {
   CheckCircle,
   Loader2,
   ImageIcon,
+  Zap,
 } from 'lucide-react'
 import type { OSDetail } from './page'
 
@@ -40,9 +41,14 @@ interface Props {
 }
 
 const TIPO_SERVICO_LABELS: Record<string, string> = {
-  abertura_cto: 'Abertura de CTO',
-  validacao: 'Validação',
-  rompimento: 'Rompimento'
+  'abertura_ceo': 'Abertura de CEO',
+  'Abertura de CEO': 'Abertura de CEO',
+  'abertura_cto': 'Abertura de CTO',
+  'Abertura de CTO': 'Abertura de CTO',
+  'validacao': 'Validação',
+  'Validação': 'Validação',
+  'rompimento': 'Rompimento',
+  'Rompimento': 'Rompimento',
 }
 
 export default function OSDetailClient({ os }: Props) {
@@ -195,6 +201,19 @@ export default function OSDetailClient({ os }: Props) {
                       </p>
                     </div>
                   </div>
+
+                  {/* Potência Aferida (se informada) */}
+                  {os.potencia != null && (
+                    <div className="flex items-start gap-3 col-span-2 border-t border-zinc-800 pt-3">
+                      <div className="p-2 bg-zinc-800 rounded-lg shrink-0">
+                        <Zap className="h-4 w-4 text-emerald-400" />
+                      </div>
+                      <div>
+                        <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider">Potência Aferida</p>
+                        <p className="text-emerald-400 font-bold text-sm">{os.potencia} dBm</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -218,7 +237,7 @@ export default function OSDetailClient({ os }: Props) {
                   <div className="flex items-center gap-2">
                     <Wrench className="h-4 w-4 text-cyan-400" />
                     <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
-                      {os.tipo_servico === 'rompimento' ? 'Metragem do Trecho' : 'Cabos Utilizados'}
+                      {os.tipo_servico === 'rompimento' || os.tipo_servico === 'Rompimento' ? 'Metragem do Trecho' : 'Cabos Utilizados'}
                     </h3>
                   </div>
                   <p className="text-zinc-300 text-sm font-medium whitespace-pre-wrap">

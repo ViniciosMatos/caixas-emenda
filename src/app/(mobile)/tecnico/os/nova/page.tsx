@@ -170,8 +170,15 @@ export default function NovaOS() {
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
+  const [potencia, setPotencia] = useState('')
   const [observations, setObservations] = useState('')
-  const [tipoServico, setTipoServico] = useState<'abertura_cto' | 'abertura_ceo' | 'validacao' | 'rompimento'>('abertura_cto')
+  const [tipoServico, setTipoServico] = useState<'Abertura de CTO' | 'Abertura de CEO' | 'Validação' | 'Rompimento' | string>('Abertura de CTO')
+
+  // Helpers de verificação do tipo de serviço
+  const isRompimento = tipoServico === 'Rompimento' || tipoServico === 'rompimento'
+  const isCeo = tipoServico === 'Abertura de CEO' || tipoServico === 'abertura_ceo'
+  const isValidacao = tipoServico === 'Validação' || tipoServico === 'validacao'
+  const isCto = tipoServico === 'Abertura de CTO' || tipoServico === 'abertura_cto'
 
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
@@ -196,12 +203,19 @@ export default function NovaOS() {
     async function restoreDraft() {
       const draft = await getDraft('current_draft');
       if (draft) {
-        if (draft.tipoServico) setTipoServico(draft.tipoServico);
+        if (draft.tipoServico) {
+          if (draft.tipoServico === 'abertura_cto') setTipoServico('Abertura de CTO')
+          else if (draft.tipoServico === 'abertura_ceo') setTipoServico('Abertura de CEO')
+          else if (draft.tipoServico === 'validacao') setTipoServico('Validação')
+          else if (draft.tipoServico === 'rompimento') setTipoServico('Rompimento')
+          else setTipoServico(draft.tipoServico)
+        }
         if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
         if (draft.endereco) setEndereco(draft.endereco);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
+        if (draft.potencia !== undefined) setPotencia(draft.potencia);
         if (draft.observations) setObservations(draft.observations);
         if (draft.fotoPosteFile) setFotoPoste({ file: draft.fotoPosteFile, preview: URL.createObjectURL(draft.fotoPosteFile), uploading: false, url: null });
         if (draft.fotoAbertaFile) setFotoAberta({ file: draft.fotoAbertaFile, preview: URL.createObjectURL(draft.fotoAbertaFile), uploading: false, url: null });
@@ -216,7 +230,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !potencia && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
       return;
     }
 
@@ -227,6 +241,7 @@ export default function NovaOS() {
       lat,
       lng,
       metrosCabo,
+      potencia,
       observations,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
@@ -237,7 +252,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, potencia, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -448,12 +463,13 @@ export default function NovaOS() {
   }
 
   function resetForm() {
-    setTipoServico('abertura_cto')
+    setTipoServico('Abertura de CTO')
     setCtoNumero('')
     setEndereco('')
     setLat(null)
     setLng(null)
     setMetrosCabo('')
+    setPotencia('')
     setObservations('')
     setGpsAccuracy(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
@@ -477,9 +493,9 @@ export default function NovaOS() {
     setSuccessMsg(null)
 
     // CTO/CEO obrigatória apenas para abertura e validação
-    if (tipoServico !== 'rompimento') {
+    if (!isRompimento) {
       if (!ctoNumero.trim()) {
-        setErrorMsg(tipoServico === 'abertura_ceo' ? 'Informe o número/identificador da CEO.' : 'Informe o número/identificador da CTO.')
+        setErrorMsg(isCeo ? 'Informe o número/identificador da CEO.' : 'Informe o número/identificador da CTO.')
         return
       }
     }
@@ -505,20 +521,22 @@ export default function NovaOS() {
       return
     }
 
+    // Potência obrigatória e >= 0
+    const parsedPotencia = parseFloat(potencia.replace(',', '.'))
+    if (!potencia.trim() || isNaN(parsedPotencia) || parsedPotencia < 0) {
+      setErrorMsg('Informe o valor da potência aferida (obrigatório e deve ser maior ou igual a 0).')
+      return
+    }
+
     // Validação de fotos por tipo
-    if (tipoServico === 'rompimento') {
+    if (isRompimento) {
       if (!fotoCaboInicial.file || !fotoCaboFinal.file) {
         setErrorMsg('Para rompimento, informe as fotos do Cabo Inicial e Cabo Final.')
         return
       }
-    } else if (tipoServico === 'validacao') {
+    } else if (isValidacao || isCeo) {
       if (!fotoPoste.file || !fotoFechada.file || !fotoContexto.file) {
-        setErrorMsg('Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
-        return
-      }
-    } else if (tipoServico === 'abertura_ceo') {
-      if (!fotoPoste.file || !fotoFechada.file || !fotoContexto.file) {
-        setErrorMsg('Para abertura de CEO, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
+        setErrorMsg(isCeo ? 'Para abertura de CEO, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.' : 'Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
         return
       }
     } else {
@@ -552,29 +570,23 @@ export default function NovaOS() {
         // Comprimir e converter fotos para base64
         const fotosOffline: any[] = []
         const fotosList: { file: File; categoria: string }[] =
-          tipoServico === 'rompimento'
+          isRompimento
             ? [
               { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
               { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
             ]
-            : tipoServico === 'validacao'
+            : (isValidacao || isCeo)
               ? [
                 { file: fotoPoste.file!, categoria: 'poste' },
                 { file: fotoFechada.file!, categoria: 'caixa_fechada' },
                 { file: fotoContexto.file!, categoria: 'contexto' },
               ]
-              : tipoServico === 'abertura_ceo'
-                ? [
-                  { file: fotoPoste.file!, categoria: 'poste' },
-                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
-                  { file: fotoContexto.file!, categoria: 'contexto' },
-                ]
-                : [
-                  { file: fotoPoste.file!, categoria: 'poste' },
-                  { file: fotoAberta.file!, categoria: 'caixa_aberta' },
-                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
-                  { file: fotoContexto.file!, categoria: 'contexto' },
-                ]
+              : [
+                { file: fotoPoste.file!, categoria: 'poste' },
+                { file: fotoAberta.file!, categoria: 'caixa_aberta' },
+                { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                { file: fotoContexto.file!, categoria: 'contexto' },
+              ]
 
         for (const { file, categoria } of fotosList) {
           const base64 = await fileToBase64(file)
@@ -594,6 +606,7 @@ export default function NovaOS() {
             lng: lng!,
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: parseFloat(metrosCabo),
+            potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
             observacoes: observations || null,
           },
           fotos: fotosOffline,
@@ -694,6 +707,7 @@ export default function NovaOS() {
           status: 'concluida',
           closed_at: now.toISOString(),
           metros_cabo_utilizados: parseFloat(metrosCabo),
+          potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
           observacoes: observations || null,
         })
 
@@ -706,29 +720,23 @@ export default function NovaOS() {
       // Se a conexão oscilar no envio das imagens, a O.S. principal continua gravada.
       const fotoErrors: string[] = []
       const fotos: { state: PhotoState; category: string }[] =
-        tipoServico === 'rompimento'
+        isRompimento
           ? [
             { state: fotoCaboInicial, category: 'cabo_inicial' },
             { state: fotoCaboFinal, category: 'cabo_final' },
           ]
-          : tipoServico === 'validacao'
+          : (isValidacao || isCeo)
             ? [
               { state: fotoPoste, category: 'poste' },
               { state: fotoFechada, category: 'caixa_fechada' },
               { state: fotoContexto, category: 'contexto' },
             ]
-            : tipoServico === 'abertura_ceo'
-              ? [
-                { state: fotoPoste, category: 'poste' },
-                { state: fotoFechada, category: 'caixa_fechada' },
-                { state: fotoContexto, category: 'contexto' },
-              ]
-              : [
-                { state: fotoPoste, category: 'poste' },
-                { state: fotoAberta, category: 'caixa_aberta' },
-                { state: fotoFechada, category: 'caixa_fechada' },
-                { state: fotoContexto, category: 'contexto' },
-              ]
+            : [
+              { state: fotoPoste, category: 'poste' },
+              { state: fotoAberta, category: 'caixa_aberta' },
+              { state: fotoFechada, category: 'caixa_fechada' },
+              { state: fotoContexto, category: 'contexto' },
+            ]
 
       for (const { state, category } of fotos) {
         try {
@@ -791,7 +799,7 @@ export default function NovaOS() {
           <span>Voltar</span>
         </Link>
         <h2 className="text-lg font-black text-white">
-          {tipoServico === 'rompimento' ? 'Registrar Rompimento' : tipoServico === 'validacao' ? 'Registrar Validação' : tipoServico === 'abertura_ceo' ? 'Abertura de CEO' : 'Nova Instalação'}
+          {isRompimento ? 'Registrar Rompimento' : isValidacao ? 'Registrar Validação' : isCeo ? 'Abertura de CEO' : 'Nova Instalação'}
         </h2>
       </div>
 
@@ -821,31 +829,31 @@ export default function NovaOS() {
               <select
                 id="tipo_servico"
                 value={tipoServico}
-                onChange={(e) => setTipoServico(e.target.value as typeof tipoServico)}
+                onChange={(e) => setTipoServico(e.target.value)}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
-                <option value="abertura_cto">Abertura de CTO</option>
-                <option value="abertura_ceo">Abertura de CEO</option>
-                <option value="validacao">Validação</option>
-                <option value="rompimento">Rompimento</option>
+                <option value="Abertura de CTO">Abertura de CTO</option>
+                <option value="Abertura de CEO">Abertura de CEO</option>
+                <option value="Validação">Validação</option>
+                <option value="Rompimento">Rompimento</option>
               </select>
             </div>
 
             {/* Número da CTO/CEO */}
             <div className="space-y-2">
               <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
-                {tipoServico === 'abertura_ceo' ? 'Número da CEO' : 'Número da CTO'}{tipoServico !== 'rompimento' ? ' *' : ' (opcional)'}
+                {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
               </Label>
               <Input
                 id="cto_numero"
                 type="text"
                 value={ctoNumero}
                 onChange={(e) => setCtoNumero(e.target.value)}
-                placeholder={tipoServico === 'abertura_ceo' ? 'Ex: CEO-01' : 'Ex: 2-8-cto 11'}
+                placeholder={isCeo ? 'Ex: CEO-01' : 'Ex: 2-8-cto 11'}
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
               <p className="text-[11px] text-zinc-500">
-                {tipoServico === 'rompimento' ? 'Informe se aplicável.' : tipoServico === 'abertura_ceo' ? 'Informe o identificador da CEO (letras, números e símbolos).' : 'Informe o identificador da CTO (letras, números e símbolos).'}
+                {isRompimento ? 'Informe se aplicável.' : isCeo ? 'Informe o identificador da CEO (letras, números e símbolos).' : 'Informe o identificador da CTO (letras, números e símbolos).'}
               </p>
             </div>
 
@@ -940,7 +948,7 @@ export default function NovaOS() {
             {/* Cabos Utilizados (Metros) - OBRIGATÓRIO */}
             <div className="space-y-2">
               <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
-                {tipoServico === 'rompimento' ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
+                {isRompimento ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
               </Label>
               <Input
                 id="metros_cabo"
@@ -955,7 +963,29 @@ export default function NovaOS() {
                 className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
               />
               <p className="text-[11px] text-zinc-500">
-                {tipoServico === 'rompimento' ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
+                {isRompimento ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
+              </p>
+            </div>
+
+            {/* Potência do Sinal (dBm) */}
+            <div className="space-y-2">
+              <Label htmlFor="potencia" className="text-sm font-bold text-zinc-300">
+                Potência (dBm) *
+              </Label>
+              <Input
+                id="potencia"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={potencia}
+                onChange={(e) => setPotencia(e.target.value)}
+                placeholder="Ex: 19.50 ou 22.3"
+                required
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+              <p className="text-[11px] text-zinc-500">
+                Informe o valor da potência aferida (obrigatório, maior ou igual a 0).
               </p>
             </div>
 
@@ -986,7 +1016,7 @@ export default function NovaOS() {
           </CardHeader>
           <CardContent className="p-4 space-y-4">
 
-            {tipoServico === 'rompimento' ? (
+            {isRompimento ? (
               <>
                 {/* Cabo Inicial */}
                 <div className="space-y-2 border-b border-zinc-800 pb-4">
@@ -1062,8 +1092,8 @@ export default function NovaOS() {
                   </div>
                 </div>
 
-                {/* Foto Caixa Aberta — apenas abertura_cto */}
-                {tipoServico === 'abertura_cto' && (
+                {/* Foto Caixa Aberta — apenas Abertura de CTO */}
+                {isCto && (
                   <div className="space-y-2 border-b border-zinc-800 pb-4">
                     <div className="flex items-center justify-between">
                       <Label className="text-sm font-bold text-zinc-300">2. Foto da Caixa Aberta (Fusão/Splitter) *</Label>
@@ -1092,7 +1122,7 @@ export default function NovaOS() {
                 <div className="space-y-2 border-b border-zinc-800 pb-4">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-bold text-zinc-300">
-                      {tipoServico === 'abertura_cto' ? '3.' : '2.'} Foto da Caixa Fechada (Identificação) *
+                      {isCto ? '3.' : '2.'} Foto da Caixa Fechada (Identificação) *
                     </Label>
                     {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
                   </div>
@@ -1118,7 +1148,7 @@ export default function NovaOS() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-bold text-zinc-300">
-                      {tipoServico === 'abertura_cto' ? '4.' : '3.'} Foto da Potência da Caixa *
+                      {isCto ? '4.' : '3.'} Foto da Potência da Caixa *
                     </Label>
                     {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
                   </div>
@@ -1165,9 +1195,9 @@ export default function NovaOS() {
               Salvando...
             </>
           ) : (
-            tipoServico === 'rompimento'
+            isRompimento
               ? 'Registrar Rompimento'
-              : tipoServico === 'validacao'
+              : isValidacao
                 ? 'Registrar Validação'
                 : 'Salvar e Iniciar Instalação'
           )}

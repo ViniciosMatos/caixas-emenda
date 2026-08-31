@@ -14,7 +14,7 @@ export interface FotoOffline {
 }
 
 export interface DadosOS {
-  tipo_servico?: 'abertura_cto' | 'abertura_ceo' | 'validacao' | 'rompimento';
+  tipo_servico?: string | null;
   cto_numero: string | null;
   os_numero: string;
   empresa_id: string;
@@ -23,6 +23,7 @@ export interface DadosOS {
   lng: number;
   tecnico_id: string;
   metros_cabo_utilizados: number;
+  potencia?: number | null;
   observacoes: string | null;
 }
 

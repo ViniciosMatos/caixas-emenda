@@ -5,13 +5,14 @@ import OSTableClient from './OSTableClient'
 // Tipagem dos dados que chegam do Supabase para a tabela
 export interface OSRow {
   id: string
-  tipo_servico: 'abertura_cto' | 'validacao' | 'rompimento'
+  tipo_servico: string
   cto_numero: string | null
   os_numero: string | null
   endereco: string
   lat?: number | null
   lng?: number | null
   metros_cabo_utilizados: number | null
+  potencia?: number | null
   observacoes: string | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
@@ -49,6 +50,7 @@ export default async function OrdensDeServicoPage() {
       lat,
       lng,
       metros_cabo_utilizados,
+      potencia,
       observacoes,
       status,
       created_at,
@@ -65,13 +67,14 @@ export default async function OrdensDeServicoPage() {
   // Normalizar os dados para o client component
   const rows: OSRow[] = (ordens || []).map((os: any) => ({
     id: os.id,
-    tipo_servico: os.tipo_servico || 'abertura_cto',
+    tipo_servico: os.tipo_servico || 'Abertura de CTO',
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,
     lat: os.lat,
     lng: os.lng,
     metros_cabo_utilizados: os.metros_cabo_utilizados,
+    potencia: os.potencia,
     observacoes: os.observacoes,
     status: os.status,
     created_at: os.created_at,
