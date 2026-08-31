@@ -172,7 +172,18 @@ export default function NovaOS() {
   const [metrosCabo, setMetrosCabo] = useState('')
   const [potencia, setPotencia] = useState('')
   const [observations, setObservations] = useState('')
-  const [tipoServico, setTipoServico] = useState<'Abertura de CTO' | 'Abertura de CEO' | 'Validação' | 'Rompimento' | string>('Abertura de CTO')
+  const TIPO_SERVICO_DB_MAP: Record<string, string> = {
+    'Abertura de CTO': 'abertura_cto',
+    'abertura_cto': 'abertura_cto',
+    'Abertura de CEO': 'abertura_ceo',
+    'abertura_ceo': 'abertura_ceo',
+    'Validação': 'validacao',
+    'validacao': 'validacao',
+    'Rompimento': 'rompimento',
+    'rompimento': 'rompimento',
+  }
+
+  const [tipoServico, setTipoServico] = useState<string>('abertura_cto')
 
   // Helpers de verificação do tipo de serviço
   const isRompimento = tipoServico === 'Rompimento' || tipoServico === 'rompimento'
@@ -204,11 +215,7 @@ export default function NovaOS() {
       const draft = await getDraft('current_draft');
       if (draft) {
         if (draft.tipoServico) {
-          if (draft.tipoServico === 'abertura_cto') setTipoServico('Abertura de CTO')
-          else if (draft.tipoServico === 'abertura_ceo') setTipoServico('Abertura de CEO')
-          else if (draft.tipoServico === 'validacao') setTipoServico('Validação')
-          else if (draft.tipoServico === 'rompimento') setTipoServico('Rompimento')
-          else setTipoServico(draft.tipoServico)
+          setTipoServico(TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
         }
         if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
         if (draft.endereco) setEndereco(draft.endereco);
@@ -463,7 +470,7 @@ export default function NovaOS() {
   }
 
   function resetForm() {
-    setTipoServico('Abertura de CTO')
+    setTipoServico('abertura_cto')
     setCtoNumero('')
     setEndereco('')
     setLat(null)
@@ -597,7 +604,7 @@ export default function NovaOS() {
         await db.ordens_pendentes.add({
           localId: osId,
           dados_os: {
-            tipo_servico: tipoServico,
+            tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
             cto_numero: ctoNumero.trim() || null,
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
@@ -696,7 +703,7 @@ export default function NovaOS() {
         .from('ordens_servico')
         .insert({
           id: osId,
-          tipo_servico: tipoServico,
+          tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
           cto_numero: ctoNumero.trim() || null,
           os_numero: osNumeroAuto,
           empresa_id: empresaId,
@@ -832,10 +839,10 @@ export default function NovaOS() {
                 onChange={(e) => setTipoServico(e.target.value)}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
-                <option value="Abertura de CTO">Abertura de CTO</option>
-                <option value="Abertura de CEO">Abertura de CEO</option>
-                <option value="Validação">Validação</option>
-                <option value="Rompimento">Rompimento</option>
+                <option value="abertura_cto">Abertura de CTO</option>
+                <option value="abertura_ceo">Abertura de CEO</option>
+                <option value="validacao">Validação</option>
+                <option value="rompimento">Rompimento</option>
               </select>
             </div>
 
