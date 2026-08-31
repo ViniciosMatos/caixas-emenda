@@ -516,6 +516,11 @@ export default function NovaOS() {
         setErrorMsg('Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
         return
       }
+    } else if (tipoServico === 'abertura_ceo') {
+      if (!fotoPoste.file || !fotoFechada.file || !fotoContexto.file) {
+        setErrorMsg('Para abertura de CEO, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
+        return
+      }
     } else {
       if (!fotoPoste.file || !fotoAberta.file || !fotoFechada.file || !fotoContexto.file) {
         setErrorMsg('Todas as 4 fotos (Poste, Caixa Aberta, Caixa Fechada e Potência da Caixa) são obrigatórias.')
@@ -558,12 +563,18 @@ export default function NovaOS() {
                 { file: fotoFechada.file!, categoria: 'caixa_fechada' },
                 { file: fotoContexto.file!, categoria: 'contexto' },
               ]
-              : [
-                { file: fotoPoste.file!, categoria: 'poste' },
-                { file: fotoAberta.file!, categoria: 'caixa_aberta' },
-                { file: fotoFechada.file!, categoria: 'caixa_fechada' },
-                { file: fotoContexto.file!, categoria: 'contexto' },
-              ]
+              : tipoServico === 'abertura_ceo'
+                ? [
+                  { file: fotoPoste.file!, categoria: 'poste' },
+                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                  { file: fotoContexto.file!, categoria: 'contexto' },
+                ]
+                : [
+                  { file: fotoPoste.file!, categoria: 'poste' },
+                  { file: fotoAberta.file!, categoria: 'caixa_aberta' },
+                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                  { file: fotoContexto.file!, categoria: 'contexto' },
+                ]
 
         for (const { file, categoria } of fotosList) {
           const base64 = await fileToBase64(file)
@@ -706,12 +717,18 @@ export default function NovaOS() {
               { state: fotoFechada, category: 'caixa_fechada' },
               { state: fotoContexto, category: 'contexto' },
             ]
-            : [
-              { state: fotoPoste, category: 'poste' },
-              { state: fotoAberta, category: 'caixa_aberta' },
-              { state: fotoFechada, category: 'caixa_fechada' },
-              { state: fotoContexto, category: 'contexto' },
-            ]
+            : tipoServico === 'abertura_ceo'
+              ? [
+                { state: fotoPoste, category: 'poste' },
+                { state: fotoFechada, category: 'caixa_fechada' },
+                { state: fotoContexto, category: 'contexto' },
+              ]
+              : [
+                { state: fotoPoste, category: 'poste' },
+                { state: fotoAberta, category: 'caixa_aberta' },
+                { state: fotoFechada, category: 'caixa_fechada' },
+                { state: fotoContexto, category: 'contexto' },
+              ]
 
       for (const { state, category } of fotos) {
         try {
