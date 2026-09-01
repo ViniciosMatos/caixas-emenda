@@ -4,7 +4,10 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
+import { useEffect } from 'react'
 import { LayoutDashboard, Users, ClipboardList, LogOut } from 'lucide-react'
+// Função centralizada de limpeza de sessão (localStorage + IDB auth_cache)
+import { clearAuthData } from '@/lib/auth'
 
 // Itens do menu de navegação com suas rotas e ícones
 const NAV_ITEMS = [
@@ -37,8 +40,25 @@ export default function CoordenadorClientLayout({
     return pathname.startsWith(href)
   }
 
+  // Detecta expiração de sessão de forma reativa (SIGNED_OUT emitido pelo @supabase/ssr
+  // quando o refresh_token é inválido ou expirou). Não dispara em erros de rede.
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event) => {
+      if (event === 'SIGNED_OUT') {
+        console.warn('[Auth] Evento SIGNED_OUT detectado no CoordenadorClientLayout — limpando sessão.')
+        await clearAuthData()
+        router.push('/')
+      }
+    })
+    return () => subscription.unsubscribe()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   async function handleLogout() {
+    // Encerra a sessão no Supabase Auth (dispara SIGNED_OUT → listener acima também reage)
     await supabase.auth.signOut()
+    // Limpeza centralizada: localStorage + IDB auth_cache
+    await clearAuthData()
     router.refresh()
     router.push('/')
   }

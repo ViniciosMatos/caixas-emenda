@@ -16,6 +16,8 @@ import { ClipboardList, LogOut } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { useEffect } from 'react'
 import { salvarAuthCache } from '@/lib/offlineDB'
+// Função centralizada de limpeza de sessão (localStorage + IDB auth_cache)
+import { clearAuthData } from '@/lib/auth'
 import OfflineSyncBadge from '@/components/mobile/OfflineSyncBadge'
 
 // Componente visual do layout do técnico para dispositivos móveis (rodando no lado do cliente)
@@ -76,20 +78,31 @@ export default function TecnicoClientLayout({
     return () => subscription.unsubscribe()
   }, [supabase])
 
-  // Desloga o técnico de forma limpa, limpando cache e enviando para a tela de login
+  // Detecta expiração de sessão de forma reativa (SIGNED_OUT emitido pelo @supabase/ssr
+  // quando o refresh_token é inválido ou expirou). Não dispara em erros de rede.
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event) => {
+      if (event === 'SIGNED_OUT') {
+        console.warn('[Auth] Evento SIGNED_OUT detectado no TecnicoClientLayout — limpando sessão.')
+        await clearAuthData()
+        router.push('/')
+      }
+    })
+    return () => subscription.unsubscribe()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Desloga o técnico de forma limpa, limpando todo o cache de autenticação
   async function handleLogout() {
-    // Encerra a sessão atual no Supabase Auth
+    // Encerra a sessão atual no Supabase Auth (dispara SIGNED_OUT → listener acima também reage)
     await supabase.auth.signOut()
-    
-    // Limpa o perfil cacheado do localStorage
-    localStorage.removeItem('cached_tecnico_id')
-    localStorage.removeItem('cached_empresa_id')
-    localStorage.removeItem('cached_nome')
-    localStorage.removeItem('cached_role')
+
+    // Limpeza centralizada: localStorage + IDB auth_cache
+    await clearAuthData()
 
     // Atualiza os componentes do servidor para aplicar a proteção de rota
     router.refresh()
-    
+
     // Redireciona o usuário para a página de entrada (login)
     router.push('/')
   }

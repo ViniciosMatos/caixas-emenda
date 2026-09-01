@@ -1,12 +1,28 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { login } from './login-actions'
-import { AlertCircle, Lock, Mail, Wrench } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Lock, Mail, Wrench } from 'lucide-react'
+
+/**
+ * Componente isolado que lê useSearchParams — deve ficar dentro de <Suspense>
+ * para evitar erro de prerender estático no Next.js App Router.
+ */
+function SessionExpiredBanner() {
+  const searchParams = useSearchParams()
+  if (searchParams.get('session_expired') !== '1') return null
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-sm text-amber-400">
+      <AlertTriangle className="h-5 w-5 shrink-0" />
+      <p className="font-medium">Sua sessão expirou. Faça login novamente.</p>
+    </div>
+  )
+}
 
 // Componente do lado do cliente para renderizar a página de login principal do SaaS
 export default function LoginPage() {
@@ -59,6 +75,14 @@ export default function LoginPage() {
         
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
+            {/* Banner de sessão expirada — Suspense necessário pois useSearchParams
+                não pode ser chamado durante prerender estático (Next.js App Router) */}
+            {!error && (
+              <Suspense fallback={null}>
+                <SessionExpiredBanner />
+              </Suspense>
+            )}
+
             {error && (
               <div className="flex items-center gap-2 rounded-lg border border-red-500/35 bg-red-500/10 p-3 text-sm text-red-400">
                 <AlertCircle className="h-5 w-5 shrink-0" />
