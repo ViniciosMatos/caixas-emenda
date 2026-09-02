@@ -231,7 +231,7 @@ export default function CoordenadorDashboard() {
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col">
-                        <span className="text-white font-bold text-sm">CTO {os.cto_numero}</span>
+                        <span className="text-white font-bold text-sm">OS #{os.os_numero}</span>
                         <span className="text-zinc-500 text-xs">{os.tecnico?.nome || 'Sem técnico'}</span>
                       </div>
                     </div>
