@@ -204,7 +204,7 @@ export default function TecnicoDashboard() {
                   <CardHeader className="p-3.5 pb-1.5 flex flex-row items-center justify-between space-y-0">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-zinc-300">OS #{os.os_numero}</span>
-                      <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">CTO {os.cto_numero}</span>
+                      <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">{os.cto_numero}</span>
                     </div>
                     <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-750">
                       Concluída

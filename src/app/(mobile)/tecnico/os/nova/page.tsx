@@ -171,6 +171,7 @@ export default function NovaOS() {
   const [lng, setLng] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
   const [potencia, setPotencia] = useState('')
+  const [corCapilar, setCorCapilar] = useState('')
   const [observations, setObservations] = useState('')
   const TIPO_SERVICO_DB_MAP: Record<string, string> = {
     'Abertura de CTO': 'abertura_cto',
@@ -223,6 +224,7 @@ export default function NovaOS() {
         if (draft.lng !== undefined) setLng(draft.lng);
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
         if (draft.potencia !== undefined) setPotencia(draft.potencia);
+        if (draft.corCapilar !== undefined) setCorCapilar(draft.corCapilar);
         if (draft.observations) setObservations(draft.observations);
         if (draft.fotoPosteFile) setFotoPoste({ file: draft.fotoPosteFile, preview: URL.createObjectURL(draft.fotoPosteFile), uploading: false, url: null });
         if (draft.fotoAbertaFile) setFotoAberta({ file: draft.fotoAbertaFile, preview: URL.createObjectURL(draft.fotoAbertaFile), uploading: false, url: null });
@@ -237,7 +239,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !potencia && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
       return;
     }
 
@@ -249,6 +251,7 @@ export default function NovaOS() {
       lng,
       metrosCabo,
       potencia,
+      corCapilar,
       observations,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
@@ -259,7 +262,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, potencia, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -477,6 +480,7 @@ export default function NovaOS() {
     setLng(null)
     setMetrosCabo('')
     setPotencia('')
+    setCorCapilar('')
     setObservations('')
     setGpsAccuracy(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
@@ -614,6 +618,7 @@ export default function NovaOS() {
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: parseFloat(metrosCabo),
             potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
+            cor_capilar_alimentacao: corCapilar.trim() || null,
             observacoes: observations || null,
           },
           fotos: fotosOffline,
@@ -715,6 +720,7 @@ export default function NovaOS() {
           closed_at: now.toISOString(),
           metros_cabo_utilizados: parseFloat(metrosCabo),
           potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
+          cor_capilar_alimentacao: corCapilar.trim() || null,
           observacoes: observations || null,
         })
 
@@ -885,8 +891,8 @@ export default function NovaOS() {
                 <Label className="text-sm font-bold text-zinc-300">GPS Coordenadas *</Label>
                 {gpsAccuracy !== null && (
                   <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${gpsAccuracy <= 30
-                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                      : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                    : 'bg-red-500/10 text-red-400 border border-red-500/20'
                     }`}>
                     Precisão: {gpsAccuracy.toFixed(1)}m
                   </span>
@@ -994,6 +1000,33 @@ export default function NovaOS() {
               <p className="text-[11px] text-zinc-500">
                 Informe o valor da potência aferida (obrigatório, maior ou igual a 0).
               </p>
+            </div>
+
+            {/* Cor do Capilar de Alimentação */}
+            <div className="space-y-2">
+              <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
+                Cor do Capilar de Alimentação
+              </Label>
+              <select
+                id="cor_capilar"
+                value={corCapilar}
+                onChange={(e) => setCorCapilar(e.target.value)}
+                className="w-full h-12 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              >
+                <option value="">Selecione a cor...</option>
+                <option value="verde">🟢 Verde</option>
+                <option value="amarelo">🟡 Amarelo</option>
+                <option value="branco">⚪ Branco</option>
+                <option value="azul">🔵 Azul</option>
+                <option value="vermelho">🔴 Vermelho</option>
+                <option value="violeta">🟣 Violeta</option>
+                <option value="marrom">🟤 Marrom</option>
+                <option value="rosa">🌸 Rosa</option>
+                <option value="preto">⚫ Preto</option>
+                <option value="cinza">🔘 Cinza</option>
+                <option value="laranja">🟠 Laranja</option>
+                <option value="aqua">🌐 Aqua</option>
+              </select>
             </div>
 
             {/* Observações */}

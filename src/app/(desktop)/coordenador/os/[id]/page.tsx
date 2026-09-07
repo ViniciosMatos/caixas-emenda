@@ -15,6 +15,7 @@ export interface OSDetail {
   metros_cabo_utilizados: number | null
   potencia: number | null
   observacoes: string | null
+  cor_capilar_alimentacao?: string | null
   created_at: string
   closed_at: string | null
   tecnico: {
@@ -57,6 +58,7 @@ export default async function OSDetailPage({
       metros_cabo_utilizados,
       potencia,
       observacoes,
+      cor_capilar_alimentacao,
       created_at,
       closed_at,
       tecnico:profiles!tecnico_id ( nome ),
@@ -88,6 +90,7 @@ export default async function OSDetailPage({
     metros_cabo_utilizados: os.metros_cabo_utilizados,
     potencia: os.potencia,
     observacoes: os.observacoes,
+    cor_capilar_alimentacao: os.cor_capilar_alimentacao || null,
     created_at: os.created_at,
     closed_at: os.closed_at,
     tecnico: os.tecnico as any,

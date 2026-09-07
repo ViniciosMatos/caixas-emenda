@@ -25,6 +25,7 @@ export interface DadosOS {
   metros_cabo_utilizados: number;
   potencia?: number | null;
   observacoes: string | null;
+  cor_capilar_alimentacao?: string | null;
 }
 
 export interface OrdemPendente {

@@ -254,6 +254,16 @@ export default function OSDetailClient({ os }: Props) {
                     {os.observacoes || 'Nenhuma observação registrada.'}
                   </p>
                 </div>
+
+                {os.cor_capilar_alimentacao && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-3 md:col-span-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">🔌</span>
+                      <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Cor do Capilar de Alimentação</h3>
+                    </div>
+                    <p className="text-zinc-200 font-semibold text-sm capitalize">{os.cor_capilar_alimentacao}</p>
+                  </div>
+                )}
               </div>
             </div>
 

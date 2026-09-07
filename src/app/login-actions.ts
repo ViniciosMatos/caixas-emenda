@@ -50,8 +50,10 @@ export async function login(formData: FormData) {
   // Redireciona o usuário para o layout correto baseado na role atribuída
   if (profile.role === 'tecnico') {
     redirect('/tecnico') // Técnico vai para o painel móvel
+  } else if (profile.role === 'admin') {
+    redirect('/admin') // Administrador vai para o painel global de admin
   } else {
-    redirect('/coordenador') // Coordenadores/Admins vão para o painel administrativo desktop
+    redirect('/coordenador') // Coordenadores vão para o painel administrativo desktop
   }
 }
 
