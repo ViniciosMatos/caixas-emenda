@@ -154,7 +154,6 @@ function compressImage(file: File, maxWidth = 1280, maxHeight = 1280, quality = 
   });
 }
 
-
 export default function NovaOS() {
   const router = useRouter()
   const supabase = createClient()
@@ -166,6 +165,10 @@ export default function NovaOS() {
   // Form Fields
   const [empresaId, setEmpresaId] = useState('')
   const [ctoNumero, setCtoNumero] = useState('')
+  // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16)
+  const [ctoSlots, setCtoSlots] = useState({ p1: '', p2: '', p3: '' })
+  const [ceoSlots, setCeoSlots] = useState({ p1: '', p2: '' })
+
   const [endereco, setEndereco] = useState('')
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
@@ -210,6 +213,32 @@ export default function NovaOS() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
+  function updateCtoSlot(slot: 'p1' | 'p2' | 'p3', rawVal: string) {
+    const val = rawVal.replace(/\D/g, '')
+    const newSlots = { ...ctoSlots, [slot]: val }
+    setCtoSlots(newSlots)
+    if (newSlots.p1 && newSlots.p2 && newSlots.p3) {
+      setCtoNumero(`${newSlots.p1}-${newSlots.p2}-CTO-${newSlots.p3}`)
+    } else if (newSlots.p1 || newSlots.p2 || newSlots.p3) {
+      setCtoNumero(`${newSlots.p1}-${newSlots.p2}-CTO-${newSlots.p3}`)
+    } else {
+      setCtoNumero('')
+    }
+  }
+
+  function updateCeoSlot(slot: 'p1' | 'p2', rawVal: string) {
+    const val = rawVal.replace(/\D/g, '')
+    const newSlots = { ...ceoSlots, [slot]: val }
+    setCeoSlots(newSlots)
+    if (newSlots.p1 && newSlots.p2) {
+      setCtoNumero(`RD-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
+    } else if (newSlots.p1 || newSlots.p2) {
+      setCtoNumero(`RD-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
+    } else {
+      setCtoNumero('')
+    }
+  }
+
   // Load draft from IndexedDB on mount
   useEffect(() => {
     async function restoreDraft() {
@@ -218,7 +247,17 @@ export default function NovaOS() {
         if (draft.tipoServico) {
           setTipoServico(TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
         }
-        if (draft.ctoNumero) setCtoNumero(draft.ctoNumero);
+        if (draft.ctoNumero) {
+          setCtoNumero(draft.ctoNumero);
+          const ctoM = draft.ctoNumero.match(/^(\d+)-(\d+)-CTO-(\d+)$/i);
+          if (ctoM) {
+            setCtoSlots({ p1: ctoM[1], p2: ctoM[2], p3: ctoM[3] });
+          }
+          const ceoM = draft.ctoNumero.match(/^RD-(\d+)-(\d+)-CD-1x16$/i);
+          if (ceoM) {
+            setCeoSlots({ p1: ceoM[1], p2: ceoM[2] });
+          }
+        }
         if (draft.endereco) setEndereco(draft.endereco);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
@@ -475,6 +514,8 @@ export default function NovaOS() {
   function resetForm() {
     setTipoServico('abertura_cto')
     setCtoNumero('')
+    setCtoSlots({ p1: '', p2: '', p3: '' })
+    setCeoSlots({ p1: '', p2: '' })
     setEndereco('')
     setLat(null)
     setLng(null)
@@ -504,10 +545,26 @@ export default function NovaOS() {
     setSuccessMsg(null)
 
     // CTO/CEO obrigatória apenas para abertura e validação
+    let finalCtoNumero = ctoNumero.trim()
     if (!isRompimento) {
-      if (!ctoNumero.trim()) {
-        setErrorMsg(isCeo ? 'Informe o número/identificador da CEO.' : 'Informe o número/identificador da CTO.')
-        return
+      if (isCeo) {
+        if (!ceoSlots.p1.trim() || !ceoSlots.p2.trim()) {
+          setErrorMsg('Preencha os números da CEO no padrão RD-0-0-CD-1x16.')
+          return
+        }
+        finalCtoNumero = `RD-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
+      } else {
+        if (!ctoSlots.p1.trim() || !ctoSlots.p2.trim() || !ctoSlots.p3.trim()) {
+          setErrorMsg('Preencha todos os números da CTO no padrão 0-0-CTO-0.')
+          return
+        }
+        finalCtoNumero = `${ctoSlots.p1.trim()}-${ctoSlots.p2.trim()}-CTO-${ctoSlots.p3.trim()}`
+      }
+    } else {
+      if (isCeo && ceoSlots.p1 && ceoSlots.p2) {
+        finalCtoNumero = `RD-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
+      } else if (!isCeo && ctoSlots.p1 && ctoSlots.p2 && ctoSlots.p3) {
+        finalCtoNumero = `${ctoSlots.p1.trim()}-${ctoSlots.p2.trim()}-CTO-${ctoSlots.p3.trim()}`
       }
     }
 
@@ -532,11 +589,13 @@ export default function NovaOS() {
       return
     }
 
-    // Potência obrigatória e >= 0
-    const parsedPotencia = parseFloat(potencia.replace(',', '.'))
-    if (!potencia.trim() || isNaN(parsedPotencia) || parsedPotencia < 0) {
-      setErrorMsg('Informe o valor da potência aferida (obrigatório e deve ser maior ou igual a 0).')
-      return
+    // Potência obrigatória apenas quando NÃO for CEO
+    if (!isCeo) {
+      const parsedPotencia = parseFloat(potencia.replace(',', '.'))
+      if (!potencia.trim() || isNaN(parsedPotencia) || parsedPotencia < 0) {
+        setErrorMsg('Informe o valor da potência aferida (obrigatório e deve ser maior ou igual a 0).')
+        return
+      }
     }
 
     // Validação de fotos por tipo
@@ -545,9 +604,14 @@ export default function NovaOS() {
         setErrorMsg('Para rompimento, informe as fotos do Cabo Inicial e Cabo Final.')
         return
       }
-    } else if (isValidacao || isCeo) {
+    } else if (isCeo) {
+      if (!fotoPoste.file || !fotoFechada.file) {
+        setErrorMsg('Para abertura de CEO, informe as fotos do Poste e Caixa Fechada.')
+        return
+      }
+    } else if (isValidacao) {
       if (!fotoPoste.file || !fotoFechada.file || !fotoContexto.file) {
-        setErrorMsg(isCeo ? 'Para abertura de CEO, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.' : 'Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
+        setErrorMsg('Para validação, informe as fotos do Poste, Caixa Fechada e Potência da Caixa.')
         return
       }
     } else {
@@ -586,18 +650,23 @@ export default function NovaOS() {
               { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
               { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
             ]
-            : (isValidacao || isCeo)
+            : isCeo
               ? [
                 { file: fotoPoste.file!, categoria: 'poste' },
                 { file: fotoFechada.file!, categoria: 'caixa_fechada' },
-                { file: fotoContexto.file!, categoria: 'contexto' },
               ]
-              : [
-                { file: fotoPoste.file!, categoria: 'poste' },
-                { file: fotoAberta.file!, categoria: 'caixa_aberta' },
-                { file: fotoFechada.file!, categoria: 'caixa_fechada' },
-                { file: fotoContexto.file!, categoria: 'contexto' },
-              ]
+              : isValidacao
+                ? [
+                  { file: fotoPoste.file!, categoria: 'poste' },
+                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                  { file: fotoContexto.file!, categoria: 'contexto' },
+                ]
+                : [
+                  { file: fotoPoste.file!, categoria: 'poste' },
+                  { file: fotoAberta.file!, categoria: 'caixa_aberta' },
+                  { file: fotoFechada.file!, categoria: 'caixa_fechada' },
+                  { file: fotoContexto.file!, categoria: 'contexto' },
+                ]
 
         for (const { file, categoria } of fotosList) {
           const base64 = await fileToBase64(file)
@@ -609,7 +678,7 @@ export default function NovaOS() {
           localId: osId,
           dados_os: {
             tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-            cto_numero: ctoNumero.trim() || null,
+            cto_numero: finalCtoNumero || null,
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
             endereco,
@@ -617,7 +686,7 @@ export default function NovaOS() {
             lng: lng!,
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: parseFloat(metrosCabo),
-            potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
+            potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
             cor_capilar_alimentacao: corCapilar.trim() || null,
             observacoes: observations || null,
           },
@@ -709,7 +778,7 @@ export default function NovaOS() {
         .insert({
           id: osId,
           tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-          cto_numero: ctoNumero.trim() || null,
+          cto_numero: finalCtoNumero || null,
           os_numero: osNumeroAuto,
           empresa_id: empresaId,
           endereco,
@@ -719,7 +788,7 @@ export default function NovaOS() {
           status: 'concluida',
           closed_at: now.toISOString(),
           metros_cabo_utilizados: parseFloat(metrosCabo),
-          potencia: potencia ? parseFloat(potencia.replace(',', '.')) : null,
+          potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
           cor_capilar_alimentacao: corCapilar.trim() || null,
           observacoes: observations || null,
         })
@@ -738,18 +807,23 @@ export default function NovaOS() {
             { state: fotoCaboInicial, category: 'cabo_inicial' },
             { state: fotoCaboFinal, category: 'cabo_final' },
           ]
-          : (isValidacao || isCeo)
+          : isCeo
             ? [
               { state: fotoPoste, category: 'poste' },
               { state: fotoFechada, category: 'caixa_fechada' },
-              { state: fotoContexto, category: 'contexto' },
             ]
-            : [
-              { state: fotoPoste, category: 'poste' },
-              { state: fotoAberta, category: 'caixa_aberta' },
-              { state: fotoFechada, category: 'caixa_fechada' },
-              { state: fotoContexto, category: 'contexto' },
-            ]
+            : isValidacao
+              ? [
+                { state: fotoPoste, category: 'poste' },
+                { state: fotoFechada, category: 'caixa_fechada' },
+                { state: fotoContexto, category: 'contexto' },
+              ]
+              : [
+                { state: fotoPoste, category: 'poste' },
+                { state: fotoAberta, category: 'caixa_aberta' },
+                { state: fotoFechada, category: 'caixa_fechada' },
+                { state: fotoContexto, category: 'contexto' },
+              ]
 
       for (const { state, category } of fotos) {
         try {
@@ -842,7 +916,17 @@ export default function NovaOS() {
               <select
                 id="tipo_servico"
                 value={tipoServico}
-                onChange={(e) => setTipoServico(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setTipoServico(val)
+                  setCtoNumero('')
+                  setCtoSlots({ p1: '', p2: '', p3: '' })
+                  setCeoSlots({ p1: '', p2: '' })
+                  if (val === 'abertura_ceo' || val === 'Abertura de CEO') {
+                    setPotencia('')
+                    setFotoContexto({ file: null, preview: null, uploading: false, url: null })
+                  }
+                }}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
                 <option value="abertura_cto">Abertura de CTO</option>
@@ -852,21 +936,91 @@ export default function NovaOS() {
               </select>
             </div>
 
-            {/* Número da CTO/CEO */}
+            {/* Número da CTO/CEO com fixos à mostra */}
             <div className="space-y-2">
-              <Label htmlFor="cto_numero" className="text-sm font-bold text-zinc-300">
-                {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
-              </Label>
-              <Input
-                id="cto_numero"
-                type="text"
-                value={ctoNumero}
-                onChange={(e) => setCtoNumero(e.target.value)}
-                placeholder={isCeo ? 'Ex: CEO-01' : 'Ex: 2-8-cto 11'}
-                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
-              />
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-bold text-zinc-300">
+                  {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
+                </Label>
+                <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md">
+                  Padrão: {isCeo ? 'RD-0-0-CD-1x16' : '0-0-CTO-0'}
+                </span>
+              </div>
+
+              {isCeo ? (
+                /* CEO: RD-0-0-CD-1x16 com fixos à mostra */
+                <div className="flex items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
+                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
+                    RD-
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    value={ceoSlots.p1}
+                    onChange={(e) => updateCeoSlot('p1', e.target.value)}
+                    className="flex-1 min-w-[50px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                  />
+                  <span className="text-zinc-500 font-mono font-black text-base select-none shrink-0">
+                    -
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    value={ceoSlots.p2}
+                    onChange={(e) => updateCeoSlot('p2', e.target.value)}
+                    className="flex-1 min-w-[50px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                  />
+                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-xs sm:text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
+                    -CD-1x16
+                  </span>
+                </div>
+              ) : (
+                /* CTO: 0-0-CTO-0 com fixos à mostra */
+                <div className="flex items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    value={ctoSlots.p1}
+                    onChange={(e) => updateCtoSlot('p1', e.target.value)}
+                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                  />
+                  <span className="text-zinc-500 font-mono font-black text-base select-none shrink-0">
+                    -
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    value={ctoSlots.p2}
+                    onChange={(e) => updateCtoSlot('p2', e.target.value)}
+                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                  />
+                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-xs sm:text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
+                    -CTO-
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    value={ctoSlots.p3}
+                    onChange={(e) => updateCtoSlot('p3', e.target.value)}
+                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                  />
+                </div>
+              )}
+
               <p className="text-[11px] text-zinc-500">
-                {isRompimento ? 'Informe se aplicável.' : isCeo ? 'Informe o identificador da CEO (letras, números e símbolos).' : 'Informe o identificador da CTO (letras, números e símbolos).'}
+                {isCeo
+                  ? 'Digite apenas números nos campos "0". Fixos "RD-" e "-CD-1x16" são automáticos.'
+                  : 'Digite apenas números nos campos "0". Fixos traços e "-CTO-" são automáticos.'}
               </p>
             </div>
 
@@ -980,27 +1134,29 @@ export default function NovaOS() {
               </p>
             </div>
 
-            {/* Potência do Sinal (dBm) */}
-            <div className="space-y-2">
-              <Label htmlFor="potencia" className="text-sm font-bold text-zinc-300">
-                Potência (dBm) *
-              </Label>
-              <Input
-                id="potencia"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min="0"
-                value={potencia}
-                onChange={(e) => setPotencia(e.target.value)}
-                placeholder="Ex: 19.50 ou 22.3"
-                required
-                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
-              />
-              <p className="text-[11px] text-zinc-500">
-                Informe o valor da potência aferida (obrigatório, maior ou igual a 0).
-              </p>
-            </div>
+            {/* Potência do Sinal (dBm) - Oculto e não aplicável para CEO */}
+            {!isCeo && (
+              <div className="space-y-2">
+                <Label htmlFor="potencia" className="text-sm font-bold text-zinc-300">
+                  Potência (dBm) *
+                </Label>
+                <Input
+                  id="potencia"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  value={potencia}
+                  onChange={(e) => setPotencia(e.target.value)}
+                  placeholder="Ex: 19.50 ou 22.3"
+                  required={!isCeo}
+                  className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+                />
+                <p className="text-[11px] text-zinc-500">
+                  Informe o valor da potência aferida (obrigatório, maior ou igual a 0).
+                </p>
+              </div>
+            )}
 
             {/* Cor do Capilar de Alimentação */}
             <div className="space-y-2">
@@ -1184,31 +1340,33 @@ export default function NovaOS() {
                   </div>
                 </div>
 
-                {/* Foto Potência — sempre */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">
-                      {isCto ? '4.' : '3.'} Foto da Potência da Caixa *
-                    </Label>
-                    {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoContexto.preview ? (
-                        <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
+                {/* Foto Potência — oculta para CEO */}
+                {!isCeo && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-sm font-bold text-zinc-300">
+                        {isCto ? '4.' : '3.'} Foto da Potência da Caixa *
+                      </Label>
+                      {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
                     </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-contexto')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Tirar Foto da Potência
-                      </Button>
-                      <input id="input-foto-contexto" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoContexto)} className="hidden" />
+                    <div className="flex gap-3 items-center">
+                      <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                        {fotoContexto.preview ? (
+                          <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
+                        ) : (
+                          <Camera className="h-6 w-6 text-zinc-700" />
+                        )}
+                      </div>
+                      <div className="flex-1">
+                        <Button type="button" onClick={() => document.getElementById('input-foto-contexto')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                          {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                          Tirar Foto da Potência
+                        </Button>
+                        <input id="input-foto-contexto" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoContexto)} className="hidden" />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
               </>
             )}
 
