@@ -165,9 +165,10 @@ export default function NovaOS() {
   // Form Fields
   const [empresaId, setEmpresaId] = useState('')
   const [ctoNumero, setCtoNumero] = useState('')
-  // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16)
+  // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16)
   const [ctoSlots, setCtoSlots] = useState({ p1: '', p2: '', p3: '' })
   const [ceoSlots, setCeoSlots] = useState({ p1: '', p2: '' })
+  const [localCeo, setLocalCeo] = useState<'rondinha' | 'arroio_do_sal'>('rondinha')
 
   const [endereco, setEndereco] = useState('')
   const [lat, setLat] = useState<number | null>(null)
@@ -226,14 +227,23 @@ export default function NovaOS() {
     }
   }
 
+  function handleLocalCeoChange(newLocal: 'rondinha' | 'arroio_do_sal') {
+    setLocalCeo(newLocal)
+    const prefix = newLocal === 'arroio_do_sal' ? 'AKS' : 'RD'
+    if (ceoSlots.p1 || ceoSlots.p2) {
+      setCtoNumero(`${prefix}-${ceoSlots.p1}-${ceoSlots.p2}-CD-1x16`)
+    } else {
+      setCtoNumero('')
+    }
+  }
+
   function updateCeoSlot(slot: 'p1' | 'p2', rawVal: string) {
     const val = rawVal.replace(/\D/g, '')
     const newSlots = { ...ceoSlots, [slot]: val }
     setCeoSlots(newSlots)
-    if (newSlots.p1 && newSlots.p2) {
-      setCtoNumero(`RD-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
-    } else if (newSlots.p1 || newSlots.p2) {
-      setCtoNumero(`RD-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
+    const prefix = localCeo === 'arroio_do_sal' ? 'AKS' : 'RD'
+    if (newSlots.p1 || newSlots.p2) {
+      setCtoNumero(`${prefix}-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
     } else {
       setCtoNumero('')
     }
@@ -247,15 +257,20 @@ export default function NovaOS() {
         if (draft.tipoServico) {
           setTipoServico(TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
         }
+        if (draft.localCeo) {
+          setLocalCeo(draft.localCeo)
+        }
         if (draft.ctoNumero) {
           setCtoNumero(draft.ctoNumero);
           const ctoM = draft.ctoNumero.match(/^(\d+)-(\d+)-CTO-(\d+)$/i);
           if (ctoM) {
             setCtoSlots({ p1: ctoM[1], p2: ctoM[2], p3: ctoM[3] });
           }
-          const ceoM = draft.ctoNumero.match(/^RD-(\d+)-(\d+)-CD-1x16$/i);
+          const ceoM = draft.ctoNumero.match(/^(RD|AKS)-(\d+)-(\d+)-CD-1x16$/i);
           if (ceoM) {
-            setCeoSlots({ p1: ceoM[1], p2: ceoM[2] });
+            const prefix = ceoM[1].toUpperCase();
+            setLocalCeo(prefix === 'AKS' ? 'arroio_do_sal' : 'rondinha');
+            setCeoSlots({ p1: ceoM[2], p2: ceoM[3] });
           }
         }
         if (draft.endereco) setEndereco(draft.endereco);
@@ -284,6 +299,7 @@ export default function NovaOS() {
 
     const draftData = {
       tipoServico,
+      localCeo,
       ctoNumero,
       endereco,
       lat,
@@ -301,7 +317,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, ctoNumero, endereco, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, localCeo, ctoNumero, endereco, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -513,6 +529,7 @@ export default function NovaOS() {
 
   function resetForm() {
     setTipoServico('abertura_cto')
+    setLocalCeo('rondinha')
     setCtoNumero('')
     setCtoSlots({ p1: '', p2: '', p3: '' })
     setCeoSlots({ p1: '', p2: '' })
@@ -546,13 +563,14 @@ export default function NovaOS() {
 
     // CTO/CEO obrigatória apenas para abertura e validação
     let finalCtoNumero = ctoNumero.trim()
+    const ceoPrefix = localCeo === 'arroio_do_sal' ? 'AKS' : 'RD'
     if (!isRompimento) {
       if (isCeo) {
         if (!ceoSlots.p1.trim() || !ceoSlots.p2.trim()) {
-          setErrorMsg('Preencha os números da CEO no padrão RD-0-0-CD-1x16.')
+          setErrorMsg(`Preencha os números da CEO no padrão ${ceoPrefix}-0-0-CD-1x16.`)
           return
         }
-        finalCtoNumero = `RD-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
+        finalCtoNumero = `${ceoPrefix}-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
       } else {
         if (!ctoSlots.p1.trim() || !ctoSlots.p2.trim() || !ctoSlots.p3.trim()) {
           setErrorMsg('Preencha todos os números da CTO no padrão 0-0-CTO-0.')
@@ -562,7 +580,7 @@ export default function NovaOS() {
       }
     } else {
       if (isCeo && ceoSlots.p1 && ceoSlots.p2) {
-        finalCtoNumero = `RD-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
+        finalCtoNumero = `${ceoPrefix}-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
       } else if (!isCeo && ctoSlots.p1 && ctoSlots.p2 && ctoSlots.p3) {
         finalCtoNumero = `${ctoSlots.p1.trim()}-${ctoSlots.p2.trim()}-CTO-${ctoSlots.p3.trim()}`
       }
@@ -583,10 +601,12 @@ export default function NovaOS() {
       return
     }
 
-    // Metragem obrigatória em todos os tipos
-    if (!metrosCabo || parseFloat(metrosCabo) < 0) {
-      setErrorMsg('Informe a metragem de cabo utilizada (obrigatório).')
-      return
+    // Metragem obrigatória apenas para CTO e Rompimento (não para CEO nem Validação)
+    if (!isCeo && !isValidacao) {
+      if (!metrosCabo || parseFloat(metrosCabo) < 0) {
+        setErrorMsg('Informe a metragem de cabo utilizada (obrigatório).')
+        return
+      }
     }
 
     // Potência obrigatória apenas quando NÃO for CEO
@@ -685,9 +705,9 @@ export default function NovaOS() {
             lat: lat!,
             lng: lng!,
             tecnico_id: tecnicoId,
-            metros_cabo_utilizados: parseFloat(metrosCabo),
+            metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
             potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-            cor_capilar_alimentacao: corCapilar.trim() || null,
+            cor_capilar_alimentacao: isCeo ? null : (corCapilar.trim() || null),
             observacoes: observations || null,
           },
           fotos: fotosOffline,
@@ -787,9 +807,9 @@ export default function NovaOS() {
           tecnico_id: user.id,
           status: 'concluida',
           closed_at: now.toISOString(),
-          metros_cabo_utilizados: parseFloat(metrosCabo),
+          metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
           potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-          cor_capilar_alimentacao: corCapilar.trim() || null,
+          cor_capilar_alimentacao: isCeo ? null : (corCapilar.trim() || null),
           observacoes: observations || null,
         })
 
@@ -924,7 +944,11 @@ export default function NovaOS() {
                   setCeoSlots({ p1: '', p2: '' })
                   if (val === 'abertura_ceo' || val === 'Abertura de CEO') {
                     setPotencia('')
+                    setMetrosCabo('')
+                    setCorCapilar('')
                     setFotoContexto({ file: null, preview: null, uploading: false, url: null })
+                  } else if (val === 'validacao' || val === 'Validação') {
+                    setMetrosCabo('')
                   }
                 }}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -943,15 +967,48 @@ export default function NovaOS() {
                   {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
                 </Label>
                 <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md">
-                  Padrão: {isCeo ? 'RD-0-0-CD-1x16' : '0-0-CTO-0'}
+                  Padrão: {isCeo ? (localCeo === 'arroio_do_sal' ? 'AKS-0-0-CD-1x16' : 'RD-0-0-CD-1x16') : '0-0-CTO-0'}
                 </span>
               </div>
 
+              {/* Botões de Seleção do Local da CEO */}
+              {isCeo && (
+                <div className="space-y-1.5 pb-1">
+                  <Label className="text-xs font-semibold text-zinc-400">
+                    Local da CEO *
+                  </Label>
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => handleLocalCeoChange('rondinha')}
+                      className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                        localCeo === 'rondinha'
+                          ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
+                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
+                      }`}
+                    >
+                      <span>Rondinha (RD)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleLocalCeoChange('arroio_do_sal')}
+                      className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                        localCeo === 'arroio_do_sal'
+                          ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
+                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
+                      }`}
+                    >
+                      <span>Arroio do Sal (AKS)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {isCeo ? (
-                /* CEO: RD-0-0-CD-1x16 com fixos à mostra */
+                /* CEO: RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16 com fixos à mostra */
                 <div className="flex items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
                   <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
-                    RD-
+                    {localCeo === 'arroio_do_sal' ? 'AKS-' : 'RD-'}
                   </span>
                   <Input
                     type="text"
@@ -1019,7 +1076,7 @@ export default function NovaOS() {
 
               <p className="text-[11px] text-zinc-500">
                 {isCeo
-                  ? 'Digite apenas números nos campos "0". Fixos "RD-" e "-CD-1x16" são automáticos.'
+                  ? `Digite apenas números nos campos "0". Fixos "${localCeo === 'arroio_do_sal' ? 'AKS-' : 'RD-'}" e "-CD-1x16" são automáticos.`
                   : 'Digite apenas números nos campos "0". Fixos traços e "-CTO-" são automáticos.'}
               </p>
             </div>
@@ -1112,27 +1169,29 @@ export default function NovaOS() {
               )}
             </div>
 
-            {/* Cabos Utilizados (Metros) - OBRIGATÓRIO */}
-            <div className="space-y-2">
-              <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
-                {isRompimento ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
-              </Label>
-              <Input
-                id="metros_cabo"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={metrosCabo}
-                onChange={(e) => setMetrosCabo(e.target.value)}
-                placeholder="Ex: 150 ou 75.5"
-                required
-                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
-              />
-              <p className="text-[11px] text-zinc-500">
-                {isRompimento ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
-              </p>
-            </div>
+            {/* Cabos Utilizados (Metros) - Oculto para CEO e Validação */}
+            {!isCeo && !isValidacao && (
+              <div className="space-y-2">
+                <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
+                  {isRompimento ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
+                </Label>
+                <Input
+                  id="metros_cabo"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  value={metrosCabo}
+                  onChange={(e) => setMetrosCabo(e.target.value)}
+                  placeholder="Ex: 150 ou 75.5"
+                  required
+                  className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+                />
+                <p className="text-[11px] text-zinc-500">
+                  {isRompimento ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
+                </p>
+              </div>
+            )}
 
             {/* Potência do Sinal (dBm) - Oculto e não aplicável para CEO */}
             {!isCeo && (
@@ -1158,32 +1217,34 @@ export default function NovaOS() {
               </div>
             )}
 
-            {/* Cor do Capilar de Alimentação */}
-            <div className="space-y-2">
-              <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
-                Cor do Capilar de Alimentação
-              </Label>
-              <select
-                id="cor_capilar"
-                value={corCapilar}
-                onChange={(e) => setCorCapilar(e.target.value)}
-                className="w-full h-12 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              >
-                <option value="">Selecione a cor...</option>
-                <option value="verde">🟢 Verde</option>
-                <option value="amarelo">🟡 Amarelo</option>
-                <option value="branco">⚪ Branco</option>
-                <option value="azul">🔵 Azul</option>
-                <option value="vermelho">🔴 Vermelho</option>
-                <option value="violeta">🟣 Violeta</option>
-                <option value="marrom">🟤 Marrom</option>
-                <option value="rosa">🌸 Rosa</option>
-                <option value="preto">⚫ Preto</option>
-                <option value="cinza">🔘 Cinza</option>
-                <option value="laranja">🟠 Laranja</option>
-                <option value="aqua">🌐 Aqua</option>
-              </select>
-            </div>
+            {/* Cor do Capilar de Alimentação - Oculto para CEO */}
+            {!isCeo && (
+              <div className="space-y-2">
+                <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
+                  Cor do Capilar de Alimentação
+                </Label>
+                <select
+                  id="cor_capilar"
+                  value={corCapilar}
+                  onChange={(e) => setCorCapilar(e.target.value)}
+                  className="w-full h-12 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                >
+                  <option value="">Selecione a cor...</option>
+                  <option value="verde">🟢 Verde</option>
+                  <option value="amarelo">🟡 Amarelo</option>
+                  <option value="branco">⚪ Branco</option>
+                  <option value="azul">🔵 Azul</option>
+                  <option value="vermelho">🔴 Vermelho</option>
+                  <option value="violeta">🟣 Violeta</option>
+                  <option value="marrom">🟤 Marrom</option>
+                  <option value="rosa">🌸 Rosa</option>
+                  <option value="preto">⚫ Preto</option>
+                  <option value="cinza">🔘 Cinza</option>
+                  <option value="laranja">🟠 Laranja</option>
+                  <option value="aqua">🌐 Aqua</option>
+                </select>
+              </div>
+            )}
 
             {/* Observações */}
             <div className="space-y-2">
