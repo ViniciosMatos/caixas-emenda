@@ -643,6 +643,8 @@ export default function NovaOS() {
 
     setSubmitting(true)
 
+    const finalCorCapilar = (corCapilar && corCapilar !== 'sem_cor' && corCapilar.toLowerCase() !== 'sem cor') ? corCapilar.trim() : null
+
     // ── PATH OFFLINE ─────────────────────────────────────────────────────────
     if (!navigator.onLine) {
       try {
@@ -707,7 +709,7 @@ export default function NovaOS() {
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
             potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-            cor_capilar_alimentacao: isCeo ? null : (corCapilar.trim() || null),
+            cor_capilar_alimentacao: finalCorCapilar,
             observacoes: observations || null,
           },
           fotos: fotosOffline,
@@ -809,7 +811,7 @@ export default function NovaOS() {
           closed_at: now.toISOString(),
           metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
           potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-          cor_capilar_alimentacao: isCeo ? null : (corCapilar.trim() || null),
+          cor_capilar_alimentacao: finalCorCapilar,
           observacoes: observations || null,
         })
 
@@ -1217,34 +1219,33 @@ export default function NovaOS() {
               </div>
             )}
 
-            {/* Cor do Capilar de Alimentação - Oculto para CEO */}
-            {!isCeo && (
-              <div className="space-y-2">
-                <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
-                  Cor do Capilar de Alimentação
-                </Label>
-                <select
-                  id="cor_capilar"
-                  value={corCapilar}
-                  onChange={(e) => setCorCapilar(e.target.value)}
-                  className="w-full h-12 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                >
-                  <option value="">Selecione a cor...</option>
-                  <option value="verde">🟢 Verde</option>
-                  <option value="amarelo">🟡 Amarelo</option>
-                  <option value="branco">⚪ Branco</option>
-                  <option value="azul">🔵 Azul</option>
-                  <option value="vermelho">🔴 Vermelho</option>
-                  <option value="violeta">🟣 Violeta</option>
-                  <option value="marrom">🟤 Marrom</option>
-                  <option value="rosa">🌸 Rosa</option>
-                  <option value="preto">⚫ Preto</option>
-                  <option value="cinza">🔘 Cinza</option>
-                  <option value="laranja">🟠 Laranja</option>
-                  <option value="aqua">🌐 Aqua</option>
-                </select>
-              </div>
-            )}
+            {/* Cor do Capilar de Alimentação */}
+            <div className="space-y-2">
+              <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
+                Cor do Capilar de Alimentação
+              </Label>
+              <select
+                id="cor_capilar"
+                value={corCapilar}
+                onChange={(e) => setCorCapilar(e.target.value)}
+                className="w-full h-12 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              >
+                <option value="">Selecione a cor...</option>
+                <option value="sem_cor">⚪ Sem cor</option>
+                <option value="verde">🟢 Verde</option>
+                <option value="amarelo">🟡 Amarelo</option>
+                <option value="branco">⚪ Branco</option>
+                <option value="azul">🔵 Azul</option>
+                <option value="vermelho">🔴 Vermelho</option>
+                <option value="violeta">🟣 Violeta</option>
+                <option value="marrom">🟤 Marrom</option>
+                <option value="rosa">🌸 Rosa</option>
+                <option value="preto">⚫ Preto</option>
+                <option value="cinza">🔘 Cinza</option>
+                <option value="laranja">🟠 Laranja</option>
+                <option value="aqua">🌐 Aqua</option>
+              </select>
+            </div>
 
             {/* Observações */}
             <div className="space-y-2">
