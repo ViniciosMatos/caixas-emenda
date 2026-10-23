@@ -8,6 +8,7 @@ export interface AdminOSDetail {
   cto_numero: string | null
   os_numero: string | null
   endereco: string
+  bairro?: string | null
   lat: number | null
   lng: number | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
@@ -48,7 +49,7 @@ export default async function AdminOSDetailPage({
   if (!user) redirect('/')
 
   // 2. Buscar O.S. com joins
-  const { data: os, error } = await supabase
+  let { data: os, error } = await supabase
     .from('ordens_servico')
     .select(`
       id,
@@ -56,6 +57,7 @@ export default async function AdminOSDetailPage({
       cto_numero,
       os_numero,
       endereco,
+      bairro,
       lat,
       lng,
       status,
@@ -73,7 +75,42 @@ export default async function AdminOSDetailPage({
     .eq('id', id)
     .single()
 
+  // Se falhar (por exemplo, coluna 'bairro' ainda não adicionada no Supabase), tenta sem ela
+  if (error) {
+    console.warn('[AdminOS] Falha na consulta inicial, tentando sem coluna bairro:', error.message)
+    const fallback = await supabase
+      .from('ordens_servico')
+      .select(`
+        id,
+        tipo_servico,
+        cto_numero,
+        os_numero,
+        endereco,
+        lat,
+        lng,
+        status,
+        metros_cabo_utilizados,
+        potencia,
+        observacoes,
+        cor_capilar_alimentacao,
+        created_at,
+        closed_at,
+        tecnico_id,
+        empresa_id,
+        tecnico:profiles!tecnico_id ( id, nome ),
+        empresa:empresas!empresa_id ( id, nome )
+      `)
+      .eq('id', id)
+      .single()
+
+    if (!fallback.error && fallback.data) {
+      os = { ...fallback.data, bairro: '' } as any
+      error = null
+    }
+  }
+
   if (error || !os) {
+    console.error('[AdminOS] Erro final ao carregar OS:', error)
     notFound()
   }
 
@@ -102,6 +139,7 @@ export default async function AdminOSDetailPage({
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,
+    bairro: os.bairro || '',
     lat: os.lat,
     lng: os.lng,
     status: os.status,

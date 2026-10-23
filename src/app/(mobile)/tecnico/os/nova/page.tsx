@@ -171,6 +171,7 @@ export default function NovaOS() {
   const [localCeo, setLocalCeo] = useState<'rondinha' | 'arroio_do_sal'>('rondinha')
 
   const [endereco, setEndereco] = useState('')
+  const [bairro, setBairro] = useState('')
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
@@ -274,6 +275,7 @@ export default function NovaOS() {
           }
         }
         if (draft.endereco) setEndereco(draft.endereco);
+        if (draft.bairro) setBairro(draft.bairro);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
@@ -293,7 +295,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
       return;
     }
 
@@ -302,6 +304,7 @@ export default function NovaOS() {
       localCeo,
       ctoNumero,
       endereco,
+      bairro,
       lat,
       lng,
       metrosCabo,
@@ -317,7 +320,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, localCeo, ctoNumero, endereco, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -534,6 +537,7 @@ export default function NovaOS() {
     setCtoSlots({ p1: '', p2: '', p3: '' })
     setCeoSlots({ p1: '', p2: '' })
     setEndereco('')
+    setBairro('')
     setLat(null)
     setLng(null)
     setMetrosCabo('')
@@ -586,8 +590,13 @@ export default function NovaOS() {
       }
     }
 
-    if (!endereco) {
+    if (!endereco.trim()) {
       setErrorMsg('Preencha o endereço de instalação.')
+      return
+    }
+
+    if (!bairro.trim()) {
+      setErrorMsg('Preencha o bairro de instalação (obrigatório).')
       return
     }
 
@@ -703,7 +712,8 @@ export default function NovaOS() {
             cto_numero: finalCtoNumero || null,
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
-            endereco,
+            endereco: endereco.trim(),
+            bairro: bairro.trim(),
             lat: lat!,
             lng: lng!,
             tecnico_id: tecnicoId,
@@ -795,25 +805,36 @@ export default function NovaOS() {
       // 3. Criar a Ordem de Serviço (status: concluida)
       // Como o fluxo exige que a OS encerre imediatamente ao ser aberta, definimos o status
       // diretamente como 'concluida' e populamos closed_at.
-      const { error: osError } = await supabase
+      const insertPayload: Record<string, any> = {
+        id: osId,
+        tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
+        cto_numero: finalCtoNumero || null,
+        os_numero: osNumeroAuto,
+        empresa_id: empresaId,
+        endereco: endereco.trim(),
+        bairro: bairro.trim(),
+        lat,
+        lng,
+        tecnico_id: user.id,
+        status: 'concluida',
+        closed_at: now.toISOString(),
+        metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
+        potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
+        cor_capilar_alimentacao: finalCorCapilar,
+        observacoes: observations || null,
+      }
+
+      let { error: osError } = await supabase
         .from('ordens_servico')
-        .insert({
-          id: osId,
-          tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-          cto_numero: finalCtoNumero || null,
-          os_numero: osNumeroAuto,
-          empresa_id: empresaId,
-          endereco,
-          lat,
-          lng,
-          tecnico_id: user.id,
-          status: 'concluida',
-          closed_at: now.toISOString(),
-          metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
-          potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-          cor_capilar_alimentacao: finalCorCapilar,
-          observacoes: observations || null,
-        })
+        .insert(insertPayload)
+
+      if (osError && (osError.message?.toLowerCase().includes('bairro') || osError.message?.includes('42703'))) {
+        console.warn('Coluna bairro não encontrada no Supabase, tentando insert sem ela:', osError.message)
+        const payloadSemBairro = { ...insertPayload }
+        delete payloadSemBairro.bairro
+        const retry = await supabase.from('ordens_servico').insert(payloadSemBairro)
+        osError = retry.error
+      }
 
       if (osError) {
         throw new Error(`Erro ao criar O.S.: ${osError.message}`)
@@ -1083,19 +1104,35 @@ export default function NovaOS() {
               </p>
             </div>
 
-            {/* Endereço */}
-            <div className="space-y-2">
-              <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
-                Endereço de Instalação *
-              </Label>
-              <Input
-                id="endereco"
-                value={endereco}
-                onChange={(e) => setEndereco(e.target.value)}
-                placeholder="Rua, Número, Bairro"
-                required
-                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
-              />
+            {/* Endereço e Bairro */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-2">
+                <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
+                  Endereço *
+                </Label>
+                <Input
+                  id="endereco"
+                  value={endereco}
+                  onChange={(e) => setEndereco(e.target.value)}
+                  placeholder="Rua e Número"
+                  required
+                  className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="bairro" className="text-sm font-bold text-zinc-300">
+                  Bairro *
+                </Label>
+                <Input
+                  id="bairro"
+                  value={bairro}
+                  onChange={(e) => setBairro(e.target.value)}
+                  placeholder="Bairro"
+                  required
+                  className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium text-sm"
+                />
+              </div>
             </div>
 
             {/* GPS Localização */}

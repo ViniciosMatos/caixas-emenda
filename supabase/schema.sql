@@ -40,6 +40,7 @@ CREATE TABLE ordens_servico (
   cto_numero TEXT NOT NULL,
   os_numero TEXT,
   endereco TEXT NOT NULL,
+  bairro TEXT NOT NULL,
   lat FLOAT8,
   lng FLOAT8,
   empresa_id UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,

@@ -223,7 +223,7 @@ export default function OSDetailClient({ os }: Props) {
                   <MapPin className="h-4 w-4 text-cyan-400" />
                   <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                 </div>
-                <p className="text-zinc-200 font-medium">{os.endereco}</p>
+                <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
                 {os.lat && os.lng && (
                   <p className="text-zinc-500 text-xs font-mono">
                     LAT: {os.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {os.lng.toFixed(6)}

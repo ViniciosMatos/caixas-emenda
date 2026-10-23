@@ -19,6 +19,7 @@ export interface DadosOS {
   os_numero: string;
   empresa_id: string;
   endereco: string;
+  bairro?: string;
   lat: number;
   lng: number;
   tecnico_id: string;

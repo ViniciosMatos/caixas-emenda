@@ -170,6 +170,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     cto_numero: os.cto_numero || '',
     tipo_servico: os.tipo_servico || 'Abertura de CTO',
     endereco: os.endereco || '',
+    bairro: os.bairro || '',
     lat: os.lat != null ? String(os.lat) : '',
     lng: os.lng != null ? String(os.lng) : '',
     status: os.status,
@@ -200,6 +201,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       cto_numero: os.cto_numero || '',
       tipo_servico: os.tipo_servico || 'Abertura de CTO',
       endereco: os.endereco || '',
+      bairro: os.bairro || '',
       lat: os.lat != null ? String(os.lat) : '',
       lng: os.lng != null ? String(os.lng) : '',
       status: os.status,
@@ -287,6 +289,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         cto_numero: formData.cto_numero.trim() || null,
         tipo_servico: formData.tipo_servico,
         endereco: formData.endereco.trim(),
+        bairro: formData.bairro.trim(),
         lat: latNumber,
         lng: lngNumber,
         status: formData.status,
@@ -307,10 +310,21 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         payload.closed_at = null
       }
 
-      const { error: osUpdateError } = await supabase
+      let { error: osUpdateError } = await supabase
         .from('ordens_servico')
         .update(payload)
         .eq('id', os.id)
+
+      if (osUpdateError && (osUpdateError.message?.toLowerCase().includes('bairro') || osUpdateError.message?.includes('42703'))) {
+        console.warn('Coluna bairro não encontrada no Supabase, tentando update sem ela:', osUpdateError.message)
+        const payloadSemBairro = { ...payload }
+        delete payloadSemBairro.bairro
+        const retry = await supabase
+          .from('ordens_servico')
+          .update(payloadSemBairro)
+          .eq('id', os.id)
+        osUpdateError = retry.error
+      }
 
       if (osUpdateError) throw osUpdateError
 
@@ -725,14 +739,27 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                   </div>
 
                   {/* Endereço Completo */}
-                  <div className="space-y-1.5 md:col-span-2 lg:col-span-3">
-                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Endereço Completo</label>
+                  <div className="space-y-1.5 md:col-span-2 lg:col-span-2">
+                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Endereço Completo *</label>
                     <input
                       type="text"
                       required
                       value={formData.endereco}
                       onChange={(e) => setFormData({ ...formData, endereco: e.target.value })}
-                      placeholder="Rua, Número, Bairro, Cidade - UF"
+                      placeholder="Rua, Número"
+                      className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
+                    />
+                  </div>
+
+                  {/* Bairro */}
+                  <div className="space-y-1.5 md:col-span-1 lg:col-span-1">
+                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Bairro *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.bairro}
+                      onChange={(e) => setFormData({ ...formData, bairro: e.target.value })}
+                      placeholder="Bairro"
                       className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
                     />
                   </div>
@@ -975,7 +1002,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <MapPin className="h-4 w-4 text-amber-400" />
                     <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                   </div>
-                  <p className="text-zinc-200 font-medium">{os.endereco}</p>
+                  <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
                   {os.lat && os.lng && (
                     <p className="text-zinc-500 text-xs font-mono">
                       LAT: {os.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {os.lng.toFixed(6)}

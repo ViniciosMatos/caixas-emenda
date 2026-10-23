@@ -16,6 +16,7 @@ interface OSDetails {
   cto_numero: string
   os_numero: string
   endereco: string
+  bairro?: string | null
   lat: number | null
   lng: number | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
@@ -227,7 +228,7 @@ export default function DetalhesOS() {
             <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
             <div className="flex items-start gap-1.5 text-zinc-300 text-sm">
               <MapPin className="h-4.5 w-4.5 text-cyan-500 shrink-0 mt-0.5" />
-              <span>{os.endereco}</span>
+              <span>{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</span>
             </div>
           </div>
 
