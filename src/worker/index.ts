@@ -121,11 +121,11 @@ async function processarFilaOffline(): Promise<void> {
     Authorization: `Bearer ${TOKEN}`,
     apikey: ANON_KEY,
     'Content-Type': 'application/json',
-    Prefer: 'return=minimal',
+    Prefer: 'resolution=merge-duplicates,return=minimal',
   };
 
   const pendentes = (await idbGetAll(idb, 'ordens_pendentes')).filter(
-    (o) => o.status === 'pendente' || o.status === 'erro'
+    (o) => o.status === 'pendente' || o.status === 'erro' || o.status === 'sincronizando'
   );
 
   for (const ordem of pendentes) {

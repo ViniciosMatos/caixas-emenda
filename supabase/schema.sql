@@ -48,6 +48,7 @@ CREATE TABLE ordens_servico (
   status os_status NOT NULL DEFAULT 'aberta',
   metros_cabo_utilizados NUMERIC,
   observacoes TEXT,
+  regiao TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   closed_at TIMESTAMPTZ
 );

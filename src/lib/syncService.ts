@@ -47,19 +47,21 @@ async function sincronizarUmaOS(
     urlsFotos.push({ categoria: foto.categoria, url });
   }
 
-  // 2. Inserir OS principal
+  // 2. Inserir/Atualizar OS principal (upsert idempotente para suportar reconexão/retry)
   const { error: osError } = await supabase
     .from('ordens_servico')
-    .insert({
+    .upsert({
       id: ordem.localId,
       ...ordem.dados_os,
       status: 'concluida',
       closed_at: ordem.created_at,
-    });
+    }, { onConflict: 'id' });
 
   if (osError) throw new Error(`Insert OS: ${osError.message}`);
 
-  // 3. Inserir registros de fotos
+  // 3. Inserir registros de fotos (remove antigas antes para idempotência)
+  await supabase.from('os_fotos').delete().eq('os_id', ordem.localId);
+
   for (const { categoria, url } of urlsFotos) {
     const { error: fotoError } = await supabase
       .from('os_fotos')
@@ -67,6 +69,22 @@ async function sincronizarUmaOS(
     if (fotoError) {
       console.warn(`Registro foto ${categoria}:`, fotoError.message);
     }
+  }
+}
+
+// ─── Trava em memória & Helpers ──────────────────────────────────────────────
+
+let isSyncInProgress = false;
+
+/** Destrava OSes que ficaram presas em status 'sincronizando' após refresh/queda */
+export async function resetarOrdensTravadas(): Promise<void> {
+  try {
+    await db.ordens_pendentes
+      .where('status')
+      .equals('sincronizando')
+      .modify({ status: 'pendente' });
+  } catch (err) {
+    console.warn('Erro ao resetar ordens travadas no IDB:', err);
   }
 }
 
@@ -80,37 +98,49 @@ export interface SyncResult {
 export async function sincronizarPendentes(
   supabase: SupabaseClient
 ): Promise<SyncResult> {
-  const pendentes = await db.ordens_pendentes
-    .where('status')
-    .anyOf(['pendente', 'erro'])
-    .toArray();
-
-  let enviadas = 0;
-  let erros = 0;
-
-  for (const ordem of pendentes) {
-    if (ordem.id === undefined) continue;
-
-    // Marca como sincronizando
-    await db.ordens_pendentes.update(ordem.id, { status: 'sincronizando' });
-
-    try {
-      await sincronizarUmaOS(supabase, ordem);
-      // Sucesso → remove do IDB
-      await db.ordens_pendentes.delete(ordem.id);
-      enviadas++;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`Falha ao sincronizar OS ${ordem.localId}:`, msg);
-      await db.ordens_pendentes.update(ordem.id, {
-        status: 'erro',
-        erro_msg: msg,
-      });
-      erros++;
-    }
+  if (isSyncInProgress) {
+    return { enviadas: 0, erros: 0 };
   }
+  isSyncInProgress = true;
 
-  return { enviadas, erros };
+  try {
+    // 1. Destrava qualquer OS que tenha ficado em 'sincronizando'
+    await resetarOrdensTravadas();
+
+    const pendentes = await db.ordens_pendentes
+      .where('status')
+      .anyOf(['pendente', 'erro'])
+      .toArray();
+
+    let enviadas = 0;
+    let erros = 0;
+
+    for (const ordem of pendentes) {
+      if (ordem.id === undefined) continue;
+
+      // Marca como sincronizando
+      await db.ordens_pendentes.update(ordem.id, { status: 'sincronizando' });
+
+      try {
+        await sincronizarUmaOS(supabase, ordem);
+        // Sucesso → remove do IDB
+        await db.ordens_pendentes.delete(ordem.id);
+        enviadas++;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`Falha ao sincronizar OS ${ordem.localId}:`, msg);
+        await db.ordens_pendentes.update(ordem.id, {
+          status: 'erro',
+          erro_msg: msg,
+        });
+        erros++;
+      }
+    }
+
+    return { enviadas, erros };
+  } finally {
+    isSyncInProgress = false;
+  }
 }
 
 // ─── Criar cliente Supabase a partir do auth_cache (para uso no SW) ──────────

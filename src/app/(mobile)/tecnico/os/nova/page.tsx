@@ -178,6 +178,7 @@ export default function NovaOS() {
   const [potencia, setPotencia] = useState('')
   const [corCapilar, setCorCapilar] = useState('')
   const [observations, setObservations] = useState('')
+  const [regiao, setRegiao] = useState<'Arroio do Sal' | 'Rondinha' | ''>('')
   const TIPO_SERVICO_DB_MAP: Record<string, string> = {
     'Abertura de CTO': 'abertura_cto',
     'abertura_cto': 'abertura_cto',
@@ -281,6 +282,7 @@ export default function NovaOS() {
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
         if (draft.potencia !== undefined) setPotencia(draft.potencia);
         if (draft.corCapilar !== undefined) setCorCapilar(draft.corCapilar);
+        if (draft.regiao !== undefined) setRegiao(draft.regiao);
         if (draft.observations) setObservations(draft.observations);
         if (draft.fotoPosteFile) setFotoPoste({ file: draft.fotoPosteFile, preview: URL.createObjectURL(draft.fotoPosteFile), uploading: false, url: null });
         if (draft.fotoAbertaFile) setFotoAberta({ file: draft.fotoAbertaFile, preview: URL.createObjectURL(draft.fotoAbertaFile), uploading: false, url: null });
@@ -295,7 +297,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
       return;
     }
 
@@ -310,6 +312,7 @@ export default function NovaOS() {
       metrosCabo,
       potencia,
       corCapilar,
+      regiao,
       observations,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
@@ -320,7 +323,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
   // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
   useEffect(() => {
@@ -543,6 +546,7 @@ export default function NovaOS() {
     setMetrosCabo('')
     setPotencia('')
     setCorCapilar('')
+    setRegiao('')
     setObservations('')
     setGpsAccuracy(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
@@ -650,6 +654,15 @@ export default function NovaOS() {
       }
     }
 
+    if (!isCeo && !regiao) {
+      setErrorMsg('Selecione a região de instalação (obrigatório).')
+      return
+    }
+
+    const finalRegiao = isCeo
+      ? (localCeo === 'arroio_do_sal' ? 'Arroio do Sal' : 'Rondinha')
+      : regiao
+
     setSubmitting(true)
 
     const finalCorCapilar = (corCapilar && corCapilar !== 'sem_cor' && corCapilar.toLowerCase() !== 'sem cor') ? corCapilar.trim() : null
@@ -721,6 +734,7 @@ export default function NovaOS() {
             potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
             cor_capilar_alimentacao: finalCorCapilar,
             observacoes: observations || null,
+            regiao: finalRegiao,
           },
           fotos: fotosOffline,
           created_at: now.toISOString(),
@@ -822,6 +836,7 @@ export default function NovaOS() {
         potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
         cor_capilar_alimentacao: finalCorCapilar,
         observacoes: observations || null,
+        regiao: finalRegiao,
       }
 
       let { error: osError } = await supabase
@@ -965,6 +980,7 @@ export default function NovaOS() {
                   setCtoNumero('')
                   setCtoSlots({ p1: '', p2: '', p3: '' })
                   setCeoSlots({ p1: '', p2: '' })
+                  setRegiao('')
                   if (val === 'abertura_ceo' || val === 'Abertura de CEO') {
                     setPotencia('')
                     setMetrosCabo('')
@@ -984,6 +1000,26 @@ export default function NovaOS() {
             </div>
 
             {/* Número da CTO/CEO com fixos à mostra */}
+
+            {/* Região - Oculto para CEO (definido automaticamente por prefixo AKS/RD) */}
+            {!isCeo && (
+              <div className="space-y-2">
+                <Label htmlFor="regiao" className="text-sm font-bold text-zinc-300">
+                  Selecione a região *
+                </Label>
+                <select
+                  id="regiao"
+                  value={regiao}
+                  onChange={(e) => setRegiao(e.target.value as 'Arroio do Sal' | 'Rondinha' | '')}
+                  className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                >
+                  <option value="">Selecione a região...</option>
+                  <option value="Arroio do Sal">Arroio do Sal</option>
+                  <option value="Rondinha">Rondinha</option>
+                </select>
+              </div>
+            )}
+
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-bold text-zinc-300">

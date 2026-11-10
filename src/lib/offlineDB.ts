@@ -27,6 +27,7 @@ export interface DadosOS {
   potencia?: number | null;
   observacoes: string | null;
   cor_capilar_alimentacao?: string | null;
+  regiao?: string | null;
 }
 
 export interface OrdemPendente {
