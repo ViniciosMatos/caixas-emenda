@@ -131,4 +131,4 @@ npm run dev
 
 ## 🔒 Uso & Propósito
 
-Este projeto foi desenvolvido sob medida para suprir demandas operacionais internas de campo, servindo simultaneamente como laboratório de aprendizado contínuo, experimentação técnica e demonstração de arquitetura para portfólio profissional.
+Este projeto foi desenvolvido e está sendo atualizado sob medida para suprir demandas operacionais internas de campo, servindo simultaneamente como laboratório de aprendizado contínuo, experimentação técnica e demonstração de arquitetura para portfólio profissional.
