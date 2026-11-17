@@ -4,12 +4,15 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useEffect } from 'react'
-import { LayoutDashboard, ClipboardList, LogOut, ShieldCheck } from 'lucide-react'
+import { LayoutDashboard, ClipboardList, LogOut, ShieldCheck, Building2, Users, Wrench } from 'lucide-react'
 import { clearAuthData } from '@/lib/auth'
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, exact: true },
   { label: 'Ordens de Serviço', href: '/admin/os', icon: ClipboardList, exact: false },
+  { label: 'Empresas', href: '/admin/empresas', icon: Building2, exact: false },
+  { label: 'Coordenadores', href: '/admin/coordenadores', icon: Users, exact: false },
+  { label: 'Técnicos & Empresas', href: '/admin/tecnicos', icon: Wrench, exact: false },
 ]
 
 export default function AdminClientLayout({
@@ -25,6 +28,9 @@ export default function AdminClientLayout({
 
   function getPageTitle(): string {
     if (pathname.startsWith('/admin/os')) return 'Gestão de Ordens de Serviço'
+    if (pathname.startsWith('/admin/empresas')) return 'Gestão de Empresas'
+    if (pathname.startsWith('/admin/coordenadores')) return 'Gestão de Coordenadores'
+    if (pathname.startsWith('/admin/tecnicos')) return 'Vínculos de Técnicos com Empresas'
     return 'Painel de Controle Admin'
   }
 

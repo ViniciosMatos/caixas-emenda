@@ -4,7 +4,19 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Card, CardHeader, CardContent } from '@/components/ui/card'
 import { createClient } from '@/utils/supabase/client'
-import { Calendar, MapPin, Wrench, CheckCircle, Plus, Loader2, AlertTriangle } from 'lucide-react'
+import {
+  Calendar,
+  MapPin,
+  Wrench,
+  CheckCircle,
+  Plus,
+  Loader2,
+  AlertTriangle,
+  Building2,
+  ChevronDown,
+} from 'lucide-react'
+import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
+import { getTecnicoOrdensServico } from '@/app/(mobile)/tecnico/tecnico-actions'
 
 interface Profile {
   nome: string
@@ -22,29 +34,26 @@ interface OS {
 }
 
 export default function TecnicoDashboard() {
-  // Estados para gerenciar o perfil do usuário logado, lista de OS concluídas, carregamento e mensagens de erro
   const [profile, setProfile] = useState<Profile | null>(null)
   const [osListConcluidas, setOsListConcluidas] = useState<OS[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  
+
+  const { empresaAtiva, empresas, setEmpresaAtiva, loading: empresaLoading } = useEmpresaAtiva()
   const supabase = createClient()
 
   useEffect(() => {
-    // Função assíncrona executada na montagem do componente para carregar dados do Supabase
     async function loadData() {
       try {
         setLoading(true)
         setError(null)
-        
-        // 1. Obter o usuário autenticado atual da sessão do cliente
+
         const { data: { user }, error: userError } = await supabase.auth.getUser()
         if (userError || !user) {
           setError('Usuário não autenticado.')
           return
         }
 
-        // 2. Buscar informações adicionais do perfil (como o nome de exibição)
         const { data: profileData, error: profileError } = await supabase
           .from('profiles')
           .select('nome, role')
@@ -57,21 +66,9 @@ export default function TecnicoDashboard() {
         }
         setProfile(profileData)
 
-        // 3. Obter ordens de serviço do técnico filtrando estritamente por status 'concluida'
-        // Como o fluxo atual encerra a OS no momento da criação, listamos apenas as finalizadas.
-        const { data: osConcluidasData, error: osConcluidasError } = await supabase
-          .from('ordens_servico')
-          .select('id, cto_numero, os_numero, endereco, status, created_at, closed_at')
-          .eq('tecnico_id', user.id)
-          .eq('status', 'concluida')
-          .order('created_at', { ascending: false })
-
-        if (osConcluidasError) {
-          setError('Erro ao carregar Ordens de Serviço.')
-          return
-        }
-
-        setOsListConcluidas(osConcluidasData || [])
+        // Busca as Ordens de Serviço do técnico para a empresa selecionada
+        const osData = await getTecnicoOrdensServico(empresaAtiva?.id)
+        setOsListConcluidas(osData as any)
       } catch (err: any) {
         setError(err.message || 'Erro inesperado.')
       } finally {
@@ -79,24 +76,25 @@ export default function TecnicoDashboard() {
       }
     }
 
-    loadData()
+    if (!empresaLoading) {
+      loadData()
+    }
 
-    let bc: BroadcastChannel | null = null;
+    let bc: BroadcastChannel | null = null
     try {
       bc = new BroadcastChannel('sync-channel')
       bc.onmessage = (event) => {
         if (event.data?.type === 'sync-success') loadData()
       }
-    } catch (e) {
+    } catch {
       console.warn('BroadcastChannel não suportado')
     }
 
-    return () => {
-      if (bc) bc.close()
-    }
-  }, [])
+    return () => { if (bc) bc.close() }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresaAtiva?.id, empresaLoading])
 
-  if (loading) {
+  if (loading || empresaLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
         <Loader2 className="h-10 w-10 animate-spin text-cyan-400" />
@@ -105,38 +103,81 @@ export default function TecnicoDashboard() {
     )
   }
 
-  // Agrupamento de OS: Separa o que foi feito hoje do histórico de dias anteriores.
   const today = new Date()
   const todayStr = today.toLocaleDateString('pt-BR')
-  
-  // Filtra as OS finalizadas hoje
+
   const osConcluídasHoje = osListConcluidas.filter(
     (os) => new Date(os.created_at).toLocaleDateString('pt-BR') === todayStr
   )
-  
-  // Filtra as OS de dias anteriores
   const osConcluídasAnteriores = osListConcluidas.filter(
     (os) => new Date(os.created_at).toLocaleDateString('pt-BR') !== todayStr
   )
 
   return (
     <div className="space-y-6 relative min-h-[75vh]">
-      {/* Mensagem de Boas-Vindas */}
+      {/* Boas-Vindas */}
       <div className="bg-zinc-900/60 p-5 rounded-2xl border border-zinc-800/80">
-        <h2 className="text-zinc-400 text-xs font-bold uppercase tracking-wider">Bem-vindo de volta</h2>
+        <h2 className="text-zinc-400 text-xs font-bold uppercase tracking-wider">Painel do Instalador</h2>
         <p className="text-2xl font-black text-white mt-1">
           Olá, {profile?.nome || 'Instalador'}!
         </p>
         <div className="flex gap-4 mt-3">
           <div className="flex items-center gap-1.5 text-xs text-zinc-400">
             <CheckCircle className="h-4 w-4 text-emerald-500" />
-            <span><span className="text-emerald-400 font-bold">{osConcluídasHoje.length}</span> concluída(s) hoje</span>
+            <span><span className="text-emerald-400 font-bold">{osConcluídasHoje.length}</span> hoje</span>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-zinc-400">
             <Wrench className="h-4 w-4 text-cyan-500" />
-            <span><span className="text-cyan-400 font-bold">{osListConcluidas.length}</span> total</span>
+            <span><span className="text-cyan-400 font-bold">{osListConcluidas.length}</span> total na empresa</span>
           </div>
         </div>
+      </div>
+
+      {/* Seletor de Empresa Ativa */}
+      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <label
+            htmlFor="empresa-select"
+            className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5"
+          >
+            <Building2 className="h-4 w-4 text-cyan-400" />
+            <span>Trabalhando para:</span>
+          </label>
+          {empresas.length > 1 && (
+            <span className="text-[10px] bg-cyan-950/60 text-cyan-400 font-extrabold px-2 py-0.5 rounded-full border border-cyan-800/40">
+              {empresas.length} empresas
+            </span>
+          )}
+        </div>
+
+        {empresas.length === 0 ? (
+          <div className="p-3 bg-zinc-950/60 border border-zinc-850 rounded-xl text-xs text-zinc-500">
+            Nenhuma empresa vinculada ao seu usuário. Contate o administrador.
+          </div>
+        ) : (
+          <div className="relative">
+            <select
+              id="empresa-select"
+              value={empresaAtiva?.id || ''}
+              onChange={(e) => {
+                const selecionada = empresas.find((emp) => emp.id === e.target.value)
+                if (selecionada) setEmpresaAtiva(selecionada)
+              }}
+              className="w-full h-11 pl-3.5 pr-10 bg-zinc-950 border border-zinc-700/80 rounded-xl text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 appearance-none cursor-pointer"
+            >
+              {empresas.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.nome}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+          </div>
+        )}
+
+        <p className="text-[11px] text-zinc-500">
+          Exibindo tarefas e histórico exclusivos de <strong className="text-zinc-300">{empresaAtiva?.nome || 'sua empresa'}</strong>.
+        </p>
       </div>
 
       {error && (
@@ -149,7 +190,7 @@ export default function TecnicoDashboard() {
       {/* Seção: Concluídas Hoje */}
       <div className="space-y-4">
         <h3 className="text-sm font-extrabold uppercase tracking-wider text-emerald-400">
-          Instalações de Hoje
+          Instalações de Hoje ({empresaAtiva?.nome || 'Empresa'})
         </h3>
 
         {osConcluídasHoje.length === 0 ? (
@@ -157,7 +198,7 @@ export default function TecnicoDashboard() {
             <div className="bg-zinc-900 p-4 rounded-full text-zinc-600">
               <Wrench className="h-7 w-7" />
             </div>
-            <p className="text-zinc-400 text-sm font-medium">Nenhuma instalação concluída hoje.</p>
+            <p className="text-zinc-400 text-sm font-medium">Nenhuma instalação concluída hoje nesta empresa.</p>
             <p className="text-zinc-600 text-xs">Registre uma nova instalação com o botão +</p>
           </div>
         ) : (
@@ -179,7 +220,7 @@ export default function TecnicoDashboard() {
                       <MapPin className="h-4.5 w-4.5 text-cyan-500 shrink-0 mt-0.5" />
                       <span className="leading-tight">{os.endereco}</span>
                     </div>
-                    <div className="flex items-center gap-2.5 text-zinc-500 text-xs border-t border-zinc-850 pt-2">
+                    <div className="flex items-center gap-2.5 text-zinc-500 text-xs border-t border-zinc-800 pt-2">
                       <Calendar className="h-4 w-4" />
                       <span>{new Date(os.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
@@ -195,7 +236,7 @@ export default function TecnicoDashboard() {
       {osConcluídasAnteriores.length > 0 && (
         <div className="space-y-4">
           <h3 className="text-sm font-extrabold uppercase tracking-wider text-zinc-400">
-            Histórico
+            Histórico Anterior ({empresaAtiva?.nome || 'Empresa'})
           </h3>
           <div className="grid gap-3">
             {osConcluídasAnteriores.map((os) => (
@@ -206,7 +247,7 @@ export default function TecnicoDashboard() {
                       <span className="font-bold text-sm text-zinc-300">OS #{os.os_numero}</span>
                       <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">{os.cto_numero}</span>
                     </div>
-                    <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-750">
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-700">
                       Concluída
                     </span>
                   </CardHeader>
@@ -230,7 +271,7 @@ export default function TecnicoDashboard() {
       {/* Floating Action Button (FAB) */}
       <div className="fixed bottom-20 right-6 z-40">
         <Link href="/tecnico/os/nova">
-          <button className="flex h-16 w-16 items-center justify-center rounded-full bg-cyan-600 text-white shadow-xl shadow-cyan-600/40 hover:bg-cyan-500 active:scale-95 transition-all focus:outline-none focus:ring-4 focus:ring-cyan-500/35 border-2 border-zinc-950">
+          <button className="flex h-16 w-16 items-center justify-center rounded-full bg-cyan-600 text-white shadow-xl shadow-cyan-600/40 hover:bg-cyan-500 active:scale-95 transition-all focus:outline-none focus:ring-4 focus:ring-cyan-500/35 border-2 border-zinc-950 cursor-pointer">
             <Plus className="h-8 w-8" />
           </button>
         </Link>

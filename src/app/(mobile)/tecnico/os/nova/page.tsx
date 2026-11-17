@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
-import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff } from 'lucide-react'
+import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Building2 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import { db, fileToBase64 } from '@/lib/offlineDB'
+import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
 
 interface PhotoState {
   file: File | null
@@ -158,12 +159,14 @@ export default function NovaOS() {
   const router = useRouter()
   const supabase = createClient()
 
+  // Empresa ativa vinda do contexto global (selecionada no header)
+  const { empresaAtiva } = useEmpresaAtiva()
+
   // Map and Marker refs
   const mapRef = React.useRef<any>(null)
   const markerRef = React.useRef<any>(null)
 
-  // Form Fields
-  const [empresaId, setEmpresaId] = useState('')
+  // Form Fields — empresaId agora é derivado do contexto, não de estado local
   const [ctoNumero, setCtoNumero] = useState('')
   // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16)
   const [ctoSlots, setCtoSlots] = useState({ p1: '', p2: '', p3: '' })
@@ -325,34 +328,9 @@ export default function NovaOS() {
     saveDraft('current_draft', draftData);
   }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
 
-  // Carregar o empresa_id do técnico logado (com cache localStorage para offline)
-  useEffect(() => {
-    async function loadInitialData() {
-      // Tenta carregar do cache primeiro (funciona offline)
-      const cached = localStorage.getItem('cached_empresa_id')
-      if (cached) setEmpresaId(cached)
-
-      if (!navigator.onLine) return
-
-      try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('empresa_id')
-            .eq('id', user.id)
-            .single()
-          if (profile?.empresa_id) {
-            setEmpresaId(profile.empresa_id)
-            localStorage.setItem('cached_empresa_id', profile.empresa_id)
-          }
-        }
-      } catch {
-        // offline — usa cache
-      }
-    }
-    loadInitialData()
-  }, [])
+  // empresa_id vem do contexto EmpresaAtiva (selecionada no header pelo técnico).
+  // O cache localStorage é mantido pelo próprio contexto — não precisa de useEffect aqui.
+  const empresaId = empresaAtiva?.id ?? localStorage.getItem('cached_empresa_id') ?? ''
 
   // Leaflet Map Initialization and Update
   useEffect(() => {
@@ -946,6 +924,14 @@ export default function NovaOS() {
         <h2 className="text-lg font-black text-white">
           {isRompimento ? 'Registrar Rompimento' : isValidacao ? 'Registrar Validação' : isCeo ? 'Abertura de CEO' : 'Nova Instalação'}
         </h2>
+      </div>
+
+      {/* Empresa Ativa vinculada à O.S. */}
+      <div className="flex items-center gap-2.5 p-3 bg-zinc-900/90 border border-zinc-800 rounded-xl">
+        <Building2 className="h-4 w-4 text-cyan-400 shrink-0" />
+        <span className="text-xs text-zinc-400">
+          Empresa da O.S.: <strong className="text-zinc-100 font-bold">{empresaAtiva?.nome || 'Carregando...'}</strong>
+        </span>
       </div>
 
       {errorMsg && (

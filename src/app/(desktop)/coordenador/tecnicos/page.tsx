@@ -29,18 +29,43 @@ export default async function TecnicosPage() {
 
   if (!profile?.empresa_id) redirect('/')
 
-  // 3. Buscar perfis com role = 'tecnico' vinculados à mesma empresa, trazendo a coluna 'ativo'
-  const { data: tecnicosData, error: profilesError } = await supabase
-    .from('profiles')
-    .select('id, nome, created_at, ativo')
-    .eq('role', 'tecnico')
+  // 3. Buscar técnicos vinculados à empresa do coordenador via tecnico_empresas
+  const { data: vinculosData, error: vinculosError } = await supabase
+    .from('tecnico_empresas')
+    .select(`
+      tecnico_id,
+      ativo,
+      profile:profiles!tecnico_id(id, nome, created_at, ativo)
+    `)
     .eq('empresa_id', profile.empresa_id)
 
-  if (profilesError) {
-    console.error('Erro ao buscar técnicos:', profilesError.message)
+  if (vinculosError) {
+    console.error('Erro ao buscar técnicos por vinculo:', vinculosError.message)
   }
 
-  const tecnicos = tecnicosData || []
+  // Mapear técnicos a partir dos vínculos (o status ativo considerado é o do vínculo na empresa)
+  let tecnicos: { id: string; nome: string; created_at: string; ativo: boolean }[] = []
+
+  if (vinculosData && vinculosData.length > 0) {
+    tecnicos = vinculosData
+      .filter((v: any) => v.profile)
+      .map((v: any) => ({
+        id: v.profile.id,
+        nome: v.profile.nome,
+        created_at: v.profile.created_at,
+        // Ativo se a conta estiver ativa e o vínculo na empresa estiver ativo
+        ativo: (v.profile.ativo ?? true) && (v.ativo ?? true),
+      }))
+  } else {
+    // Fallback de compatibilidade caso ainda não tenha rodado o INSERT inicial em tecnico_empresas
+    const { data: fallbackProfiles } = await supabase
+      .from('profiles')
+      .select('id, nome, created_at, ativo')
+      .eq('role', 'tecnico')
+      .eq('empresa_id', profile.empresa_id)
+
+    tecnicos = fallbackProfiles || []
+  }
 
   // 4. Buscar todas as O.S. concluídas da empresa para agregar as estatísticas de cada técnico
   const { data: osData, error: osError } = await supabase
