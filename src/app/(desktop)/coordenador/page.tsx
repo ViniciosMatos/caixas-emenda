@@ -1,10 +1,9 @@
-'use client'
-
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { Card, CardHeader, CardContent } from '@/components/ui/card'
-import { createClient } from '@/utils/supabase/client'
-import { ClipboardList, Users, CheckCircle2, AlertTriangle, Loader2, ArrowRight, Clock } from 'lucide-react'
+import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
+import { ClipboardList, Users, CheckCircle2, AlertTriangle, ArrowRight, Clock } from 'lucide-react'
 
 interface Stats {
   totalConcluidas: number
@@ -14,125 +13,122 @@ interface Stats {
 
 interface RecentOS {
   id: string
-  cto_numero: string
+  cto_numero: string | null
   os_numero: string | null
   status: string
   created_at: string
   tecnico: { nome: string } | null
 }
 
-export default function CoordenadorDashboard() {
-  const [loading, setLoading] = useState(true)
-  const [profile, setProfile] = useState<any>(null)
-  const [stats, setStats] = useState<Stats>({ totalConcluidas: 0, ativos: 0, hoje: 0 })
-  const [recentOS, setRecentOS] = useState<RecentOS[]>([])
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+export default async function CoordenadorDashboard() {
+  const supabase = await createClient()
 
-  const supabase = createClient()
+  // 1. Obter usuário logado
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    redirect('/')
+  }
 
-  useEffect(() => {
-    async function loadStats() {
-      try {
-        setLoading(true)
-        setErrorMsg(null)
+  // 2. Obter perfil
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, nome, role, empresa_id')
+    .eq('id', user.id)
+    .single()
 
-        // 1. Obter usuário logado
-        const { data: { user }, error: userError } = await supabase.auth.getUser()
-        if (userError || !user) {
-          setErrorMsg('Usuário não autenticado.')
-          return
-        }
+  if (!profile || (profile.role !== 'coordenador' && profile.role !== 'admin')) {
+    redirect('/tecnico')
+  }
 
-        // 2. Obter perfil
-        const { data: profileData, error: profileError } = await supabase
-          .from('profiles')
-          .select('*, empresas(nome)')
-          .eq('id', user.id)
-          .single()
-
-        if (profileError) {
-          setErrorMsg('Erro ao carregar perfil do coordenador.')
-          return
-        }
-        setProfile(profileData)
-
-        // 3. Buscar todas as O.S.
-        const { data: osData, error: osError } = await supabase
-          .from('ordens_servico')
-          .select('id, cto_numero, os_numero, status, created_at, closed_at, tecnico:profiles!tecnico_id(nome)')
-          .eq('empresa_id', profileData.empresa_id)
-          .order('created_at', { ascending: false })
-
-        // 4. Buscar técnicos ativos
-        const { data: activeTecnicos } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('empresa_id', profileData.empresa_id)
-          .eq('role', 'tecnico')
-          .eq('ativo', true)
-
-        const todayStr = new Date().toLocaleDateString('pt-BR')
-        const statsCalc = {
-          totalConcluidas: 0,
-          ativos: activeTecnicos?.length || 0,
-          hoje: 0
-        }
-
-        if (!osError && osData) {
-          osData.forEach((os) => {
-            if (os.status === 'concluida') {
-              statsCalc.totalConcluidas += 1
-            }
-            if (os.closed_at) {
-              const closedDateStr = new Date(os.closed_at).toLocaleDateString('pt-BR')
-              if (closedDateStr === todayStr) {
-                statsCalc.hoje += 1
-              }
-            }
-          })
-          setStats(statsCalc)
-
-          // Pegar as 5 O.S. mais recentes para o widget
-          setRecentOS((osData as any[]).slice(0, 5).map((o: any) => ({
-            id: o.id,
-            cto_numero: o.cto_numero,
-            os_numero: o.os_numero,
-            status: o.status,
-            created_at: o.created_at,
-            tecnico: o.tecnico,
-          })))
-        }
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Erro inesperado.')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadStats()
-  }, [])
-
-  if (loading) {
+  if (!profile.empresa_id) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] gap-3">
-        <Loader2 className="h-10 w-10 animate-spin text-cyan-400" />
-        <p className="text-zinc-400 text-sm font-semibold">Carregando painel...</p>
+      <div className="flex items-center gap-2 p-4 bg-red-950/20 border border-red-500/35 rounded-xl text-red-400 text-sm">
+        <AlertTriangle className="h-5 w-5 shrink-0" />
+        <span>Coordenador não possui empresa vinculada. Contate o administrador.</span>
       </div>
     )
   }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
+
+  // 3. Obter nome da empresa
+  const { data: empresaData } = await db
+    .from('empresas')
+    .select('nome')
+    .eq('id', profile.empresa_id)
+    .single()
+
+  const empresaNome = empresaData?.nome || 'Não vinculado'
+
+  // 4. Buscar todas as O.S. da empresa com o nome do técnico
+  const { data: osData, error: osError } = await db
+    .from('ordens_servico')
+    .select('id, cto_numero, os_numero, status, created_at, closed_at, tecnico:profiles!tecnico_id(nome)')
+    .eq('empresa_id', profile.empresa_id)
+    .order('created_at', { ascending: false })
+
+  // 5. Buscar técnicos ativos (via tecnico_empresas com fallback para profiles)
+  const { data: vinculosTecnicos } = await db
+    .from('tecnico_empresas')
+    .select('tecnico_id, ativo, profile:profiles!tecnico_id(id, ativo)')
+    .eq('empresa_id', profile.empresa_id)
+    .eq('ativo', true)
+
+  let totalAtivos = 0
+  if (vinculosTecnicos && vinculosTecnicos.length > 0) {
+    totalAtivos = vinculosTecnicos.filter((v: any) => v.profile && v.profile.ativo !== false).length
+  } else {
+    const { data: fallbackProfiles } = await db
+      .from('profiles')
+      .select('id')
+      .eq('empresa_id', profile.empresa_id)
+      .eq('role', 'tecnico')
+      .eq('ativo', true)
+    totalAtivos = fallbackProfiles?.length || 0
+  }
+
+  const todayStr = new Date().toLocaleDateString('pt-BR')
+  const statsCalc: Stats = {
+    totalConcluidas: 0,
+    ativos: totalAtivos,
+    hoje: 0,
+  }
+
+  const osList = osData || []
+  osList.forEach((os: any) => {
+    if (os.status === 'concluida') {
+      statsCalc.totalConcluidas += 1
+    }
+    if (os.closed_at) {
+      const closedDateStr = new Date(os.closed_at).toLocaleDateString('pt-BR')
+      if (closedDateStr === todayStr) {
+        statsCalc.hoje += 1
+      }
+    }
+  })
+
+  // Pegar as 5 O.S. mais recentes para o widget
+  const recentOS: RecentOS[] = osList.slice(0, 5).map((o: any) => ({
+    id: o.id,
+    cto_numero: o.cto_numero,
+    os_numero: o.os_numero,
+    status: o.status,
+    created_at: o.created_at,
+    tecnico: o.tecnico,
+  }))
 
   return (
     <div className="space-y-8">
       {/* Apresentação */}
       <div>
-        <h2 className="text-2xl font-black text-white">Olá, {profile?.nome || 'Coordenador'}</h2>
-        <p className="text-zinc-400 text-sm">Provedor: {profile?.empresas?.nome || 'Não vinculado'}</p>
+        <h2 className="text-2xl font-black text-white">Olá, {profile.nome || 'Coordenador'}</h2>
+        <p className="text-zinc-400 text-sm">Provedor: {empresaNome}</p>
       </div>
 
-      {errorMsg && (
+      {osError && (
         <div className="flex items-center gap-2 p-4 bg-red-950/20 border border-red-500/35 rounded-xl text-red-400 text-sm">
           <AlertTriangle className="h-5 w-5 shrink-0" />
-          <span>{errorMsg}</span>
+          <span>Erro ao carregar dados: {osError.message}</span>
         </div>
       )}
 
@@ -144,7 +140,7 @@ export default function CoordenadorDashboard() {
             <CheckCircle2 className="h-5 w-5 text-emerald-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-extrabold text-white">{stats.totalConcluidas}</div>
+            <div className="text-3xl font-extrabold text-white">{statsCalc.totalConcluidas}</div>
           </CardContent>
         </Card>
 
@@ -154,7 +150,7 @@ export default function CoordenadorDashboard() {
             <span className="h-2 w-2 rounded-full bg-cyan-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-extrabold text-white">{stats.hoje}</div>
+            <div className="text-3xl font-extrabold text-white">{statsCalc.hoje}</div>
           </CardContent>
         </Card>
 
@@ -164,7 +160,7 @@ export default function CoordenadorDashboard() {
             <Users className="h-5 w-5 text-cyan-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-extrabold text-white">{stats.ativos}</div>
+            <div className="text-3xl font-extrabold text-white">{statsCalc.ativos}</div>
           </CardContent>
         </Card>
       </div>
@@ -231,7 +227,7 @@ export default function CoordenadorDashboard() {
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col">
-                        <span className="text-white font-bold text-sm">OS #{os.os_numero}</span>
+                        <span className="text-white font-bold text-sm">OS #{os.os_numero || '—'}</span>
                         <span className="text-zinc-500 text-xs">{os.tecnico?.nome || 'Sem técnico'}</span>
                       </div>
                     </div>
@@ -241,7 +237,7 @@ export default function CoordenadorDashboard() {
                         {new Date(os.created_at).toLocaleDateString('pt-BR')}
                       </div>
                       <span className="inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                        Concluída
+                        {os.status === 'concluida' ? 'Concluída' : os.status}
                       </span>
                     </div>
                   </Link>

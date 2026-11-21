@@ -1,5 +1,6 @@
 import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
 import OSDetailClient from './OSDetailClient'
 
 // Tipagem completa dos detalhes da O.S.
@@ -44,8 +45,20 @@ export default async function OSDetailPage({
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/')
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('empresa_id, role')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile || (profile.role !== 'coordenador' && profile.role !== 'admin')) {
+    redirect('/')
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
+
   // 2. Buscar a O.S. com joins para técnico e empresa
-  let { data: os, error } = await supabase
+  let query = db
     .from('ordens_servico')
     .select(`
       id,
@@ -67,12 +80,17 @@ export default async function OSDetailPage({
       empresa:empresas!empresa_id ( nome )
     `)
     .eq('id', id)
-    .single()
+
+  if (profile.role === 'coordenador' && profile.empresa_id) {
+    query = query.eq('empresa_id', profile.empresa_id)
+  }
+
+  let { data: os, error } = await query.single()
 
   // Se falhar (ex: coluna bairro ainda não criada), tenta sem ela
   if (error) {
     console.warn('[CoordOS] Falha na consulta inicial, tentando sem coluna bairro:', error.message)
-    const fallback = await supabase
+    let fallbackQuery = db
       .from('ordens_servico')
       .select(`
         id,
@@ -93,7 +111,12 @@ export default async function OSDetailPage({
         empresa:empresas!empresa_id ( nome )
       `)
       .eq('id', id)
-      .single()
+
+    if (profile.role === 'coordenador' && profile.empresa_id) {
+      fallbackQuery = fallbackQuery.eq('empresa_id', profile.empresa_id)
+    }
+
+    const fallback = await fallbackQuery.single()
 
     if (!fallback.error && fallback.data) {
       os = { ...fallback.data, bairro: '' } as any
@@ -107,7 +130,7 @@ export default async function OSDetailPage({
   }
 
   // 3. Buscar fotos associadas à O.S.
-  const { data: fotos } = await supabase
+  const { data: fotos } = await db
     .from('os_fotos')
     .select('id, url_foto, categoria')
     .eq('os_id', id)

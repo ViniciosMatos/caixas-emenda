@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
 import TecnicosClient from './TecnicosClient'
 
 export interface TecnicoStats {
@@ -23,14 +24,18 @@ export default async function TecnicosPage() {
   // 2. Obter o perfil do coordenador
   const { data: profile } = await supabase
     .from('profiles')
-    .select('empresa_id')
+    .select('empresa_id, role')
     .eq('id', user.id)
     .single()
 
-  if (!profile?.empresa_id) redirect('/')
+  if (!profile?.empresa_id || (profile.role !== 'coordenador' && profile.role !== 'admin')) {
+    redirect('/')
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
 
   // 3. Buscar técnicos vinculados à empresa do coordenador via tecnico_empresas
-  const { data: vinculosData, error: vinculosError } = await supabase
+  const { data: vinculosData, error: vinculosError } = await db
     .from('tecnico_empresas')
     .select(`
       tecnico_id,
@@ -58,7 +63,7 @@ export default async function TecnicosPage() {
       }))
   } else {
     // Fallback de compatibilidade caso ainda não tenha rodado o INSERT inicial em tecnico_empresas
-    const { data: fallbackProfiles } = await supabase
+    const { data: fallbackProfiles } = await db
       .from('profiles')
       .select('id, nome, created_at, ativo')
       .eq('role', 'tecnico')
@@ -68,7 +73,7 @@ export default async function TecnicosPage() {
   }
 
   // 4. Buscar todas as O.S. concluídas da empresa para agregar as estatísticas de cada técnico
-  const { data: osData, error: osError } = await supabase
+  const { data: osData, error: osError } = await db
     .from('ordens_servico')
     .select('id, status, tecnico_id, closed_at')
     .eq('empresa_id', profile.empresa_id)

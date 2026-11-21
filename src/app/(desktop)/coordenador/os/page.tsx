@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
 import OSTableClient from './OSTableClient'
 
 // Tipagem dos dados que chegam do Supabase para a tabela
@@ -32,14 +33,18 @@ export default async function OrdensDeServicoPage() {
   // 2. Obter o empresa_id do coordenador
   const { data: profile } = await supabase
     .from('profiles')
-    .select('empresa_id')
+    .select('empresa_id, role')
     .eq('id', user.id)
     .single()
 
-  if (!profile?.empresa_id) redirect('/')
+  if (!profile?.empresa_id || (profile.role !== 'coordenador' && profile.role !== 'admin')) {
+    redirect('/')
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
 
   // 3. Buscar todas as O.S. da empresa com o nome do técnico
-  const { data: ordens, error } = await supabase
+  const { data: ordens, error } = await db
     .from('ordens_servico')
     .select(`
       id,
