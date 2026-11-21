@@ -4,51 +4,64 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/utils/supabase/client'
-import { MapPin, Calendar, CheckCircle, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react'
+import {
+  MapPin,
+  Calendar,
+  CheckCircle,
+  AlertTriangle,
+  ArrowLeft,
+  Loader2,
+  ExternalLink,
+  Wrench,
+  Zap,
+  Building2,
+  MessageSquare,
+  ImageIcon,
+  X,
+} from 'lucide-react'
+import { getTecnicoOSDetail, updateTecnicoOS, type TecnicoOSDetail } from '@/app/(mobile)/tecnico/tecnico-actions'
+import { db } from '@/lib/offlineDB'
 
-interface OSDetails {
-  id: string
-  cto_numero: string
-  os_numero: string
-  endereco: string
-  bairro?: string | null
-  lat: number | null
-  lng: number | null
-  status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
-  metros_cabo_utilizados: number | null
-  observacoes: string | null
-  created_at: string
-  closed_at: string | null
-  empresas: {
-    nome: string
-  }
+const FOTO_LABELS: Record<string, string> = {
+  poste: 'Poste',
+  caixa_aberta: 'Caixa Aberta',
+  caixa_fechada: 'Caixa Fechada',
+  contexto: 'Potência da Caixa',
+  cabo_inicial: 'Cabo Inicial',
+  cabo_final: 'Cabo Final',
+  antes: 'Antes do Serviço',
+  depois: 'Depois do Serviço',
 }
 
-interface OSFoto {
-  id: string
-  url_foto: string
-  categoria: string
+const TIPO_LABELS: Record<string, { label: string; classes: string }> = {
+  abertura_cto: { label: 'Abertura de CTO', classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
+  'Abertura de CTO': { label: 'Abertura de CTO', classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
+  abertura_ceo: { label: 'Abertura de CEO', classes: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
+  'Abertura de CEO': { label: 'Abertura de CEO', classes: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
+  validacao: { label: 'Validação', classes: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
+  'Validação': { label: 'Validação', classes: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
+  rompimento: { label: 'Rompimento', classes: 'bg-red-500/10 text-red-400 border-red-500/20' },
+  'Rompimento': { label: 'Rompimento', classes: 'bg-red-500/10 text-red-400 border-red-500/20' },
+  padronizacao_caixa: { label: 'Padronização de Caixa', classes: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
+  'Padronização de Caixa': { label: 'Padronização de Caixa', classes: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
 }
 
 export default function DetalhesOS() {
   const router = useRouter()
   const params = useParams()
-  const osId = params.id as string
-
-  const supabase = createClient()
+  const osId = params?.id as string
 
   // State
-  const [os, setOs] = useState<OSDetails | null>(null)
-  const [fotos, setFotos] = useState<OSFoto[]>([])
+  const [os, setOs] = useState<TecnicoOSDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [isOfflineRecord, setIsOfflineRecord] = useState(false)
 
   // Edit fields
   const [metrosCabo, setMetrosCabo] = useState('')
@@ -57,44 +70,73 @@ export default function DetalhesOS() {
   useEffect(() => {
     if (!osId) return
 
-    async function loadOSDetails() {
+    async function loadData() {
       try {
         setLoading(true)
         setErrorMsg(null)
 
-        // 1. Buscar os detalhes da O.S. (com a empresa relacionada)
-        const { data, error } = await supabase
-          .from('ordens_servico')
-          .select('*, empresas(nome)')
-          .eq('id', osId)
-          .single()
+        // 1. Tenta carregar do servidor via Server Action
+        const serverData = await getTecnicoOSDetail(osId)
 
-        if (error || !data) {
-          setErrorMsg('Não foi possível carregar os detalhes desta Ordem de Serviço.')
+        if (serverData) {
+          setOs(serverData)
+          setMetrosCabo(serverData.metros_cabo_utilizados != null ? String(serverData.metros_cabo_utilizados) : '')
+          setObservations(serverData.observacoes || '')
+          setIsOfflineRecord(false)
           return
         }
 
-        setOs(data as unknown as OSDetails)
-        setMetrosCabo(data.metros_cabo_utilizados != null ? String(data.metros_cabo_utilizados) : '')
-        setObservations(data.observacoes || '')
+        // 2. Fallback: Se não encontrou no servidor (ou estava offline), busca no IndexedDB local
+        try {
+          const pendente = await db.ordens_pendentes.where('localId').equals(osId).first()
+          if (pendente) {
+            const fotosFormatadas = (pendente.fotos || []).map((f, idx) => ({
+              id: `offline-${idx}`,
+              url_foto: f.base64,
+              categoria: f.categoria,
+            }))
 
-        // 2. Buscar fotos
-        const { data: fotosData, error: fotosError } = await supabase
-          .from('os_fotos')
-          .select('id, url_foto, categoria')
-          .eq('os_id', osId)
+            const osLocal: TecnicoOSDetail = {
+              id: pendente.localId,
+              tipo_servico: pendente.dados_os.tipo_servico || 'abertura_cto',
+              cto_numero: pendente.dados_os.cto_numero || null,
+              os_numero: pendente.dados_os.os_numero || 'Pendente',
+              endereco: pendente.dados_os.endereco,
+              bairro: pendente.dados_os.bairro || null,
+              lat: pendente.dados_os.lat,
+              lng: pendente.dados_os.lng,
+              status: 'concluida',
+              metros_cabo_utilizados: pendente.dados_os.metros_cabo_utilizados || null,
+              potencia: pendente.dados_os.potencia || null,
+              observacoes: pendente.dados_os.observacoes || null,
+              cor_capilar_alimentacao: pendente.dados_os.cor_capilar_alimentacao || null,
+              regiao: pendente.dados_os.regiao || null,
+              created_at: pendente.created_at,
+              closed_at: pendente.created_at,
+              empresa: { id: pendente.dados_os.empresa_id, nome: 'Gravado no dispositivo' },
+              fotos: fotosFormatadas,
+            }
 
-        if (!fotosError && fotosData) {
-          setFotos(fotosData)
+            setOs(osLocal)
+            setMetrosCabo(osLocal.metros_cabo_utilizados != null ? String(osLocal.metros_cabo_utilizados) : '')
+            setObservations(osLocal.observacoes || '')
+            setIsOfflineRecord(true)
+            return
+          }
+        } catch (idbErr) {
+          console.warn('Erro ao verificar IndexedDB:', idbErr)
         }
+
+        setErrorMsg('Ordem de Serviço não encontrada.')
       } catch (err: any) {
-        setErrorMsg(err.message || 'Erro inesperado.')
+        console.error('Erro ao carregar detalhes da OS:', err)
+        setErrorMsg(err.message || 'Erro inesperado ao abrir a Ordem de Serviço.')
       } finally {
         setLoading(false)
       }
     }
 
-    loadOSDetails()
+    loadData()
   }, [osId])
 
   async function handleUpdateOS(statusParaSalvar?: 'em_andamento' | 'concluida') {
@@ -107,30 +149,30 @@ export default function DetalhesOS() {
     const isConcluindo = finalStatus === 'concluida'
 
     try {
-      const updatePayload: any = {
-        metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : 0,
+      const res = await updateTecnicoOS(os.id, {
+        metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : null,
         observacoes: observations || null,
         status: finalStatus,
+      })
+
+      if (!res.success) {
+        throw new Error(res.error || 'Erro ao atualizar dados.')
       }
 
-      if (isConcluindo) {
-        updatePayload.closed_at = new Date().toISOString()
-      }
+      setOs((prev) =>
+        prev
+          ? {
+              ...prev,
+              metros_cabo_utilizados: metrosCabo ? parseFloat(metrosCabo) : null,
+              observacoes: observations || null,
+              status: finalStatus,
+              closed_at: isConcluindo ? new Date().toISOString() : prev.closed_at,
+            }
+          : null
+      )
 
-      const { error } = await supabase
-        .from('ordens_servico')
-        .update(updatePayload)
-        .eq('id', os.id)
-        .select()
-        .single()
-
-      if (error) {
-        throw new Error(error.message)
-      }
-
-      setOs((prev) => prev ? { ...prev, ...updatePayload } : null)
       setSuccessMsg(isConcluindo ? 'Ordem de Serviço CONCLUÍDA com sucesso!' : 'Alterações salvas com sucesso!')
-      
+
       if (isConcluindo) {
         setTimeout(() => {
           router.push('/tecnico')
@@ -156,141 +198,289 @@ export default function DetalhesOS() {
   if (!os) {
     return (
       <div className="space-y-4">
-        <Link href="/tecnico" className="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 active:scale-95">
+        <Link
+          href="/tecnico"
+          className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 active:scale-95"
+        >
           <ArrowLeft className="h-4 w-4" />
-          <span>Voltar</span>
+          <span>Voltar ao Início</span>
         </Link>
-        <div className="p-6 bg-zinc-900/30 border border-zinc-850 rounded-2xl text-center text-zinc-500">
-          <AlertTriangle className="h-8 w-8 mx-auto text-amber-500 mb-2" />
-          <p className="text-sm">Ordem de Serviço não encontrada.</p>
+        <div className="p-8 bg-zinc-900/40 border border-zinc-800 rounded-2xl text-center space-y-3">
+          <AlertTriangle className="h-9 w-9 mx-auto text-amber-500" />
+          <h3 className="text-base font-bold text-zinc-200">Ordem de Serviço Não Encontrada</h3>
+          <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+            {errorMsg || 'Não foi possível encontrar as informações desta O.S. Verifique sua conexão com a internet.'}
+          </p>
         </div>
       </div>
     )
   }
 
   const isFinalizada = os.status === 'concluida'
+  const tipoInfo = TIPO_LABELS[os.tipo_servico] || {
+    label: os.tipo_servico,
+    classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Header com botão voltar */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-5 pb-10">
+      {/* Header com botão voltar e status */}
+      <div className="flex items-center justify-between gap-3">
         <Link
           href="/tecnico"
-          className="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 active:scale-95 transition-all"
+          className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 active:scale-95 transition-all shadow-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Voltar</span>
         </Link>
-        <span className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full ${
-          isFinalizada
-            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-            : os.status === 'em_andamento'
-            ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-            : 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'
-        }`}>
-          {os.status === 'concluida' ? 'Concluída' : os.status === 'em_andamento' ? 'Em Andamento' : 'Aberta'}
-        </span>
+
+        <div className="flex items-center gap-2">
+          {isOfflineRecord && (
+            <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
+              Salvo no Celular
+            </span>
+          )}
+          <span
+            className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
+              isFinalizada
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                : os.status === 'em_andamento'
+                ? 'bg-amber-500/10 text-amber-400 border-amber-500/25'
+                : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/25'
+            }`}
+          >
+            {isFinalizada ? 'Concluída' : os.status === 'em_andamento' ? 'Em Andamento' : 'Aberta'}
+          </span>
+        </div>
       </div>
 
       {errorMsg && (
-        <div className="flex items-center gap-2 p-4 bg-red-950/20 border border-red-500/35 rounded-xl text-red-400 text-sm">
+        <div className="flex items-center gap-2.5 p-4 bg-red-950/20 border border-red-500/35 rounded-xl text-red-400 text-sm">
           <AlertTriangle className="h-5 w-5 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="flex items-center gap-2 p-4 bg-emerald-950/20 border border-emerald-500/35 rounded-xl text-emerald-400 text-sm font-semibold">
+        <div className="flex items-center gap-2.5 p-4 bg-emerald-950/20 border border-emerald-500/35 rounded-xl text-emerald-400 text-sm font-semibold">
           <CheckCircle className="h-5 w-5 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Info Card */}
-      <Card className="bg-zinc-900 border-zinc-800/80">
+      {/* Card Principal: Identificação do Serviço */}
+      <Card className="bg-zinc-900 border-zinc-800/80 shadow-md">
         <CardContent className="p-4 space-y-4">
-          <div>
-            <h2 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</h2>
-            <p className="text-2xl font-black text-white">OS #{os.os_numero}</p>
-          </div>
-
-          <div className="border-t border-zinc-850 pt-3">
-            <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Número da CTO</h3>
-            <p className="text-lg font-bold text-cyan-400">CTO {os.cto_numero}</p>
-          </div>
-
-          <div className="border-t border-zinc-850 pt-3">
-            <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Provedor</h3>
-            <p className="text-zinc-200 font-semibold">{os.empresas?.nome || 'Nenhum'}</p>
-          </div>
-
-          <div className="border-t border-zinc-850 pt-3 space-y-1">
-            <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
-            <div className="flex items-start gap-1.5 text-zinc-300 text-sm">
-              <MapPin className="h-4.5 w-4.5 text-cyan-500 shrink-0 mt-0.5" />
-              <span>{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</span>
+          {/* Número da OS e Tipo de Serviço */}
+          <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
+            <div>
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider">Ordem de Serviço</p>
+              <h2 className="text-2xl font-black text-white mt-0.5">OS #{os.os_numero || '—'}</h2>
             </div>
+            <span className={`text-[11px] font-extrabold px-3 py-1 rounded-lg border ${tipoInfo.classes}`}>
+              {tipoInfo.label}
+            </span>
           </div>
 
-          {os.lat && os.lng && (
-            <div className="border-t border-zinc-850 pt-3 flex gap-4 text-xs font-mono text-zinc-500">
-              <div>LAT: {os.lat.toFixed(6)}</div>
-              <div>LNG: {os.lng.toFixed(6)}</div>
+          {/* CTO / CEO (Oculto se não houver, como em Padronização) */}
+          {os.cto_numero && (
+            <div className="border-b border-zinc-800 pb-3">
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider">Identificação CTO / CEO</p>
+              <p className="text-lg font-black text-cyan-400 mt-0.5">{os.cto_numero}</p>
             </div>
           )}
 
-          <div className="border-t border-zinc-850 pt-3 text-xs text-zinc-500 flex items-center gap-1.5">
-            <Calendar className="h-4 w-4" />
-            <span>Criado em {new Date(os.created_at).toLocaleString('pt-BR')}</span>
+          {/* Provedor / Empresa e Região */}
+          <div className="grid grid-cols-2 gap-3 border-b border-zinc-800 pb-3">
+            <div>
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+                <Building2 className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Provedor</span>
+              </p>
+              <p className="text-sm font-bold text-zinc-100 mt-0.5">{os.empresa?.nome || 'Não vinculado'}</p>
+            </div>
+
+            {os.regiao && (
+              <div>
+                <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider">Região</p>
+                <p className="text-sm font-bold text-zinc-100 mt-0.5">{os.regiao}</p>
+              </div>
+            )}
           </div>
 
-          {os.closed_at && (
-            <div className="border-t border-zinc-850 pt-3 text-xs text-emerald-500 flex items-center gap-1.5 font-semibold">
-              <CheckCircle className="h-4 w-4" />
-              <span>Finalizado em {new Date(os.closed_at).toLocaleString('pt-BR')}</span>
+          {/* Endereço e Bairro */}
+          <div className="border-b border-zinc-800 pb-3 space-y-1">
+            <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Endereço de Instalação</span>
+            </p>
+            <p className="text-sm font-medium text-zinc-200">
+              {os.endereco}
+              {os.bairro ? ` • Bairro ${os.bairro}` : ''}
+            </p>
+          </div>
+
+          {/* GPS Coordenadas e Link Google Maps */}
+          {os.lat != null && os.lng != null && (
+            <div className="border-b border-zinc-800 pb-3 flex items-center justify-between gap-2">
+              <div className="text-xs font-mono text-zinc-400">
+                LAT: {os.lat.toFixed(6)} • LNG: {os.lng.toFixed(6)}
+              </div>
+              <a
+                href={`https://www.google.com/maps?q=${os.lat},${os.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300 font-bold bg-cyan-950/40 border border-cyan-800/40 px-2.5 py-1 rounded-lg"
+              >
+                <span>Ver no Mapa</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          )}
+
+          {/* Metragem e Potência (se informados) */}
+          {(os.metros_cabo_utilizados != null || os.potencia != null) && (
+            <div className="grid grid-cols-2 gap-3 border-b border-zinc-800 pb-3">
+              {os.metros_cabo_utilizados != null && (
+                <div>
+                  <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+                    <Wrench className="h-3.5 w-3.5 text-zinc-400" />
+                    <span>Cabo Utilizado</span>
+                  </p>
+                  <p className="text-sm font-bold text-zinc-200 mt-0.5">
+                    {os.metros_cabo_utilizados} metros
+                  </p>
+                </div>
+              )}
+
+              {os.potencia != null && (
+                <div>
+                  <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+                    <Zap className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Potência</span>
+                  </p>
+                  <p className="text-sm font-bold text-emerald-400 mt-0.5">
+                    {os.potencia} dBm
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Cor do Capilar (se informado) */}
+          {os.cor_capilar_alimentacao && (
+            <div className="border-b border-zinc-800 pb-3">
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider">Cor do Capilar</p>
+              <p className="text-sm font-bold text-zinc-200 mt-0.5 capitalize">
+                {os.cor_capilar_alimentacao}
+              </p>
+            </div>
+          )}
+
+          {/* Observações */}
+          {os.observacoes && (
+            <div className="border-b border-zinc-800 pb-3 space-y-1">
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+                <MessageSquare className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Observações do Serviço</span>
+              </p>
+              <p className="text-xs text-zinc-300 font-medium whitespace-pre-wrap bg-zinc-950/60 p-2.5 rounded-lg border border-zinc-800">
+                {os.observacoes}
+              </p>
+            </div>
+          )}
+
+          {/* Datas */}
+          <div className="pt-1 flex flex-col gap-1.5 text-xs text-zinc-500">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+              <span>Criado em: {new Date(os.created_at).toLocaleString('pt-BR')}</span>
+            </div>
+            {os.closed_at && (
+              <div className="flex items-center gap-1.5 text-emerald-500/90 font-medium">
+                <CheckCircle className="h-3.5 w-3.5" />
+                <span>Finalizado em: {new Date(os.closed_at).toLocaleString('pt-BR')}</span>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Galeria de Fotos Comprovatórias */}
+      <Card className="bg-zinc-900 border-zinc-800/80 shadow-md">
+        <CardHeader className="p-4 pb-2">
+          <CardTitle className="text-xs font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <ImageIcon className="h-4 w-4 text-cyan-400" />
+            <span>Fotos Comprobatórias ({os.fotos?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-4 pt-2">
+          {(!os.fotos || os.fotos.length === 0) ? (
+            <div className="p-6 text-center text-zinc-600 text-xs font-semibold">
+              Nenhuma foto registrada nesta Ordem de Serviço.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {os.fotos.map((foto) => (
+                <button
+                  type="button"
+                  key={foto.id}
+                  onClick={() => setLightboxUrl(foto.url_foto)}
+                  className="relative aspect-square rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden group active:scale-95 transition-all cursor-pointer text-left"
+                >
+                  <img
+                    src={foto.url_foto}
+                    alt={foto.categoria}
+                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                    crossOrigin="anonymous"
+                  />
+                  <div className="absolute bottom-0 inset-x-0 bg-black/75 px-2 py-1 text-[9px] font-bold text-center text-zinc-200 capitalize truncate">
+                    {FOTO_LABELS[foto.categoria] || foto.categoria.replace('_', ' ')}
+                  </div>
+                </button>
+              ))}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Editor/Form Card */}
-      <Card className="bg-zinc-900 border-zinc-800/80">
-        <CardContent className="p-4 space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
-              Cabos Utilizados (Metros)
-            </Label>
-            <Input
-              id="metros_cabo"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={metrosCabo}
-              onChange={(e) => setMetrosCabo(e.target.value)}
-              disabled={isFinalizada || updating}
-              placeholder="Ex: 150 ou 75.5"
-              className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium disabled:opacity-50"
-            />
-            <p className="text-[11px] text-zinc-500">Informe a metragem de cabo utilizada na instalação.</p>
-          </div>
+      {/* Editor se ainda não estiver finalizada */}
+      {!isFinalizada && (
+        <Card className="bg-zinc-900 border-zinc-800/80">
+          <CardContent className="p-4 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
+                Cabos Utilizados (Metros)
+              </Label>
+              <Input
+                id="metros_cabo"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={metrosCabo}
+                onChange={(e) => setMetrosCabo(e.target.value)}
+                disabled={updating}
+                placeholder="Ex: 150 ou 75.5"
+                className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="observacoes" className="text-sm font-bold text-zinc-300">
-              Observações do Serviço
-            </Label>
-            <textarea
-              id="observacoes"
-              value={observations}
-              onChange={(e) => setObservations(e.target.value)}
-              disabled={isFinalizada || updating}
-              placeholder="Qualquer detalhe extra sobre a instalação"
-              rows={2}
-              className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-650 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium disabled:opacity-50"
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="observacoes" className="text-sm font-bold text-zinc-300">
+                Observações do Serviço
+              </Label>
+              <textarea
+                id="observacoes"
+                value={observations}
+                onChange={(e) => setObservations(e.target.value)}
+                disabled={updating}
+                placeholder="Observações complementares"
+                rows={2}
+                className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-650 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium"
+              />
+            </div>
 
-          {!isFinalizada && (
             <Button
               type="button"
               onClick={() => handleUpdateOS()}
@@ -299,60 +489,37 @@ export default function DetalhesOS() {
             >
               {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar Alterações'}
             </Button>
-          )}
-        </CardContent>
-      </Card>
 
-      {/* Visualizador de Fotos registradas */}
-      {fotos.length > 0 && (
-        <Card className="bg-zinc-900 border-zinc-800/80">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm font-extrabold uppercase tracking-wider text-zinc-400">
-              Fotos Comprovadas
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 grid grid-cols-3 gap-2">
-            {fotos.map((foto) => (
-              <div key={foto.id} className="relative aspect-square rounded-lg bg-zinc-950 border border-zinc-800 overflow-hidden group">
-                <img src={foto.url_foto} alt={foto.categoria} className="h-full w-full object-cover" />
-                <div className="absolute bottom-0 left-0 right-0 bg-black/75 px-1 py-0.5 text-[8px] font-bold text-center text-zinc-400 capitalize truncate">
-                  {foto.categoria === 'contexto' ? 'potência da caixa' : foto.categoria.replace('_', ' ')}
-                </div>
-              </div>
-            ))}
+            <Button
+              type="button"
+              onClick={() => handleUpdateOS('concluida')}
+              disabled={updating}
+              className="w-full h-13 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base rounded-2xl active:scale-[0.98] shadow-lg shadow-emerald-900/35"
+            >
+              {updating ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : 'Concluir Instalação (Finalizar O.S.)'}
+            </Button>
           </CardContent>
         </Card>
       )}
 
-      {/* Botões de Ação Final (Mudar status para Concluir) */}
-      {!isFinalizada && (
-        <div className="space-y-2">
-          {os.status === 'aberta' && (
-            <Button
-              type="button"
-              onClick={() => handleUpdateOS('em_andamento')}
-              disabled={updating}
-              className="w-full h-12 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl active:scale-[0.98]"
-            >
-              Iniciar Instalação (Em Andamento)
-            </Button>
-          )}
-          
-          <Button
+      {/* Lightbox para ampliar imagem */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4 cursor-pointer"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <img
+            src={lightboxUrl}
+            alt="Foto ampliada"
+            className="max-w-full max-h-[90vh] rounded-xl object-contain shadow-2xl"
+          />
+          <button
             type="button"
-            onClick={() => handleUpdateOS('concluida')}
-            disabled={updating}
-            className="w-full h-14 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base rounded-2xl active:scale-[0.98] shadow-lg shadow-emerald-900/35"
+            className="absolute top-5 right-5 p-2 bg-zinc-900/80 rounded-full text-white/80 hover:text-white"
+            onClick={() => setLightboxUrl(null)}
           >
-            {updating ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                Finalizando O.S...
-              </>
-            ) : (
-              'Concluir Instalação (Finalizar O.S.)'
-            )}
-          </Button>
+            <X className="h-6 w-6" />
+          </button>
         </div>
       )}
     </div>

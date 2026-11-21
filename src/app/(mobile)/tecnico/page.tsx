@@ -25,7 +25,8 @@ interface Profile {
 
 interface OS {
   id: string
-  cto_numero: string
+  tipo_servico?: string
+  cto_numero: string | null
   os_numero: string
   endereco: string
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
@@ -209,7 +210,9 @@ export default function TecnicoDashboard() {
                   <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                     <div className="flex items-center gap-2">
                       <span className="font-black text-base text-white">OS #{os.os_numero}</span>
-                      <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md">{os.cto_numero}</span>
+                      <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md">
+                        {os.cto_numero || (os.tipo_servico === 'padronizacao_caixa' ? 'Padronização' : os.tipo_servico === 'rompimento' ? 'Rompimento' : 'Serviço')}
+                      </span>
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       Concluída
@@ -245,7 +248,9 @@ export default function TecnicoDashboard() {
                   <CardHeader className="p-3.5 pb-1.5 flex flex-row items-center justify-between space-y-0">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-zinc-300">OS #{os.os_numero}</span>
-                      <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">{os.cto_numero}</span>
+                      <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">
+                        {os.cto_numero || (os.tipo_servico === 'padronizacao_caixa' ? 'Padronização' : os.tipo_servico === 'rompimento' ? 'Rompimento' : 'Serviço')}
+                      </span>
                     </div>
                     <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-700">
                       Concluída

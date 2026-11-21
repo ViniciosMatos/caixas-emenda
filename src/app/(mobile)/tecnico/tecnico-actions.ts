@@ -13,13 +13,42 @@ export interface EmpresaVinculada {
 
 export interface TecnicoOSItem {
   id: string
-  cto_numero: string
+  tipo_servico?: string
+  cto_numero: string | null
   os_numero: string
   endereco: string
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
   closed_at: string | null
   empresa_id: string | null
+}
+
+export interface TecnicoOSDetail {
+  id: string
+  tipo_servico: string
+  cto_numero: string | null
+  os_numero: string | null
+  endereco: string
+  bairro?: string | null
+  lat: number | null
+  lng: number | null
+  status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
+  metros_cabo_utilizados: number | null
+  potencia: number | null
+  observacoes: string | null
+  cor_capilar_alimentacao?: string | null
+  regiao?: string | null
+  created_at: string
+  closed_at: string | null
+  empresa: {
+    id: string
+    nome: string
+  } | null
+  fotos: {
+    id: string
+    url_foto: string
+    categoria: string
+  }[]
 }
 
 function getDbClient(supabaseServerClient: any) {
@@ -115,7 +144,7 @@ export async function getTecnicoOrdensServico(empresaId?: string): Promise<Tecni
 
   let query = client
     .from('ordens_servico')
-    .select('id, cto_numero, os_numero, endereco, status, created_at, closed_at, empresa_id')
+    .select('id, tipo_servico, cto_numero, os_numero, endereco, status, created_at, closed_at, empresa_id')
     .eq('tecnico_id', user.id)
     .order('created_at', { ascending: false })
 
@@ -131,4 +160,105 @@ export async function getTecnicoOrdensServico(empresaId?: string): Promise<Tecni
   }
 
   return (data || []) as TecnicoOSItem[]
+}
+
+/**
+ * Busca todos os detalhes de uma OS específica para o técnico.
+ */
+export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail | null> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) return null
+
+  const client = getDbClient(supabase)
+
+  // 1. Busca os dados da OS
+  const { data: osData, error: osError } = await client
+    .from('ordens_servico')
+    .select('*')
+    .eq('id', osId)
+    .single()
+
+  if (osError || !osData) {
+    console.error('Erro ao buscar detalhes da OS:', osError?.message)
+    return null
+  }
+
+  // 2. Busca o nome da empresa
+  let empresa = null
+  if (osData.empresa_id) {
+    const { data: empData } = await client
+      .from('empresas')
+      .select('id, nome')
+      .eq('id', osData.empresa_id)
+      .single()
+
+    if (empData) {
+      empresa = { id: empData.id, nome: empData.nome }
+    }
+  }
+
+  // 3. Busca fotos cadastradas
+  const { data: fotosData } = await client
+    .from('os_fotos')
+    .select('id, url_foto, categoria')
+    .eq('os_id', osId)
+
+  return {
+    id: osData.id,
+    tipo_servico: osData.tipo_servico || 'abertura_cto',
+    cto_numero: osData.cto_numero || null,
+    os_numero: osData.os_numero || null,
+    endereco: osData.endereco || '',
+    bairro: osData.bairro || null,
+    lat: osData.lat != null ? Number(osData.lat) : null,
+    lng: osData.lng != null ? Number(osData.lng) : null,
+    status: osData.status,
+    metros_cabo_utilizados: osData.metros_cabo_utilizados != null ? Number(osData.metros_cabo_utilizados) : null,
+    potencia: osData.potencia != null ? Number(osData.potencia) : null,
+    observacoes: osData.observacoes || null,
+    cor_capilar_alimentacao: osData.cor_capilar_alimentacao || null,
+    regiao: osData.regiao || null,
+    created_at: osData.created_at,
+    closed_at: osData.closed_at || null,
+    empresa,
+    fotos: fotosData || [],
+  }
+}
+
+/**
+ * Atualiza status, metragem ou observações da OS pelo técnico.
+ */
+export async function updateTecnicoOS(
+  osId: string,
+  payload: {
+    metros_cabo_utilizados?: number | null
+    observacoes?: string | null
+    status?: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
+  }
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) return { success: false, error: 'Usuário não autenticado' }
+
+  const client = getDbClient(supabase)
+
+  const updateData: Record<string, any> = { ...payload }
+  if (payload.status === 'concluida') {
+    updateData.closed_at = new Date().toISOString()
+  }
+
+  const { error } = await client
+    .from('ordens_servico')
+    .update(updateData)
+    .eq('id', osId)
+    .eq('tecnico_id', user.id)
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  return { success: true }
 }
