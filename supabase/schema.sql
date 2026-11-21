@@ -1,5 +1,5 @@
 -- ============================================
--- SaaS CTO - Schema do Banco de Dados
+-- Sistema de OS Caixas de Emenda - Schema do Banco de Dados
 -- Fase 2: Técnico Multi-Empresa
 -- ============================================
 
@@ -9,7 +9,7 @@
 
 CREATE TYPE user_role AS ENUM ('tecnico', 'coordenador', 'admin');
 CREATE TYPE os_status AS ENUM ('aberta', 'em_andamento', 'pendente', 'concluida');
-CREATE TYPE foto_categoria AS ENUM ('poste', 'caixa_aberta', 'caixa_fechada', 'contexto');
+CREATE TYPE foto_categoria AS ENUM ('poste', 'caixa_aberta', 'caixa_fechada', 'contexto', 'cabo_inicial', 'cabo_final', 'antes', 'depois');
 
 -- ============================================
 -- 2. TABELAS
@@ -50,7 +50,7 @@ CREATE TABLE tecnico_empresas (
 -- Tabela de Ordens de Serviço
 CREATE TABLE ordens_servico (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  cto_numero TEXT NOT NULL,
+  cto_numero TEXT,
   os_numero TEXT,
   endereco TEXT NOT NULL,
   bairro TEXT NOT NULL,

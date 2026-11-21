@@ -24,7 +24,7 @@ function SessionExpiredBanner() {
   )
 }
 
-// Componente do lado do cliente para renderizar a página de login principal do SaaS
+// Componente do lado do cliente para renderizar a página de login principal do sistema
 export default function LoginPage() {
   // Estados locais para acompanhar mensagens de erro de autenticação e controle de carregamento (loading)
   const [error, setError] = useState<string | null>(null)

@@ -26,6 +26,8 @@ export default function OSTableClient({ ordens }: Props) {
     'Validação': 'Validação',
     'rompimento': 'Rompimento',
     'Rompimento': 'Rompimento',
+    'padronizacao_caixa': 'Padronização de Caixa',
+    'Padronização de Caixa': 'Padronização de Caixa',
   }
 
   // Filtrar ordens com base nos critérios
@@ -194,6 +196,7 @@ export default function OSTableClient({ ordens }: Props) {
               <option value="Abertura de CEO">🏢 Abertura de CEO</option>
               <option value="Validação">✅ Validação</option>
               <option value="Rompimento">⚡ Rompimento</option>
+              <option value="Padronização de Caixa">📦 Padronização de Caixa</option>
             </select>
           </div>
         </div>
@@ -242,6 +245,8 @@ export default function OSTableClient({ ordens }: Props) {
                           ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                           : os.tipo_servico === 'abertura_ceo' || os.tipo_servico === 'Abertura de CEO'
                           ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                          : os.tipo_servico === 'padronizacao_caixa' || os.tipo_servico === 'Padronização de Caixa'
+                          ? 'bg-teal-500/10 text-teal-400 border-teal-500/20'
                           : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
                       }`}>
                         {TIPO_LABELS[os.tipo_servico] || os.tipo_servico}

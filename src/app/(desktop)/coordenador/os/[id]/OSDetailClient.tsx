@@ -26,6 +26,8 @@ const FOTO_LABELS: Record<string, string> = {
   contexto: 'Potência da Caixa',
   cabo_inicial: 'Cabo Inicial',
   cabo_final: 'Cabo Final',
+  antes: 'Antes',
+  depois: 'Depois',
 }
 
 // Estilos dos badges de status
@@ -49,6 +51,8 @@ const TIPO_SERVICO_LABELS: Record<string, string> = {
   'Validação': 'Validação',
   'rompimento': 'Rompimento',
   'Rompimento': 'Rompimento',
+  'padronizacao_caixa': 'Padronização de Caixa',
+  'Padronização de Caixa': 'Padronização de Caixa',
 }
 
 export default function OSDetailClient({ os }: Props) {

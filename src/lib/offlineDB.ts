@@ -7,7 +7,7 @@ import Dexie, { type Table } from 'dexie';
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 export interface FotoOffline {
-  categoria: 'poste' | 'caixa_aberta' | 'caixa_fechada' | 'contexto' | 'cabo_inicial' | 'cabo_final';
+  categoria: 'poste' | 'caixa_aberta' | 'caixa_fechada' | 'contexto' | 'cabo_inicial' | 'cabo_final' | 'antes' | 'depois';
   /** data:image/jpeg;base64,... */
   base64: string;
   nome: string;

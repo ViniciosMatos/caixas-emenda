@@ -191,6 +191,8 @@ export default function NovaOS() {
     'validacao': 'validacao',
     'Rompimento': 'rompimento',
     'rompimento': 'rompimento',
+    'Padronização de Caixa': 'padronizacao_caixa',
+    'padronizacao_caixa': 'padronizacao_caixa',
   }
 
   const [tipoServico, setTipoServico] = useState<string>('abertura_cto')
@@ -200,6 +202,7 @@ export default function NovaOS() {
   const isCeo = tipoServico === 'Abertura de CEO' || tipoServico === 'abertura_ceo'
   const isValidacao = tipoServico === 'Validação' || tipoServico === 'validacao'
   const isCto = tipoServico === 'Abertura de CTO' || tipoServico === 'abertura_cto'
+  const isPadronizacao = tipoServico === 'Padronização de Caixa' || tipoServico === 'padronizacao_caixa'
 
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
@@ -213,6 +216,9 @@ export default function NovaOS() {
   // Imagens para Rompimento
   const [fotoCaboInicial, setFotoCaboInicial] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
   const [fotoCaboFinal, setFotoCaboFinal] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  // Imagens para Padronização de Caixa
+  const [fotoAntes, setFotoAntes] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
+  const [fotoDepois, setFotoDepois] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
 
   // Status de submissão do formulário
   const [submitting, setSubmitting] = useState(false)
@@ -293,6 +299,8 @@ export default function NovaOS() {
         if (draft.fotoContextoFile) setFotoContexto({ file: draft.fotoContextoFile, preview: URL.createObjectURL(draft.fotoContextoFile), uploading: false, url: null });
         if (draft.fotoCaboInicialFile) setFotoCaboInicial({ file: draft.fotoCaboInicialFile, preview: URL.createObjectURL(draft.fotoCaboInicialFile), uploading: false, url: null });
         if (draft.fotoCaboFinalFile) setFotoCaboFinal({ file: draft.fotoCaboFinalFile, preview: URL.createObjectURL(draft.fotoCaboFinalFile), uploading: false, url: null });
+        if (draft.fotoAntesFile) setFotoAntes({ file: draft.fotoAntesFile, preview: URL.createObjectURL(draft.fotoAntesFile), uploading: false, url: null });
+        if (draft.fotoDepoisFile) setFotoDepois({ file: draft.fotoDepoisFile, preview: URL.createObjectURL(draft.fotoDepoisFile), uploading: false, url: null });
       }
     }
     restoreDraft();
@@ -300,7 +308,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file && !fotoAntes.file && !fotoDepois.file) {
       return;
     }
 
@@ -323,10 +331,12 @@ export default function NovaOS() {
       fotoContextoFile: fotoContexto.file,
       fotoCaboInicialFile: fotoCaboInicial.file,
       fotoCaboFinalFile: fotoCaboFinal.file,
+      fotoAntesFile: fotoAntes.file,
+      fotoDepoisFile: fotoDepois.file,
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file]);
+  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
 
   // empresa_id vem do contexto EmpresaAtiva (selecionada no header pelo técnico).
   // O cache localStorage é mantido pelo próprio contexto — não precisa de useEffect aqui.
@@ -533,6 +543,8 @@ export default function NovaOS() {
     setFotoContexto({ file: null, preview: null, uploading: false, url: null })
     setFotoCaboInicial({ file: null, preview: null, uploading: false, url: null })
     setFotoCaboFinal({ file: null, preview: null, uploading: false, url: null })
+    setFotoAntes({ file: null, preview: null, uploading: false, url: null })
+    setFotoDepois({ file: null, preview: null, uploading: false, url: null })
     setErrorMsg(null)
     setSuccessMsg(null)
     if (mapRef.current) {
@@ -550,7 +562,7 @@ export default function NovaOS() {
     // CTO/CEO obrigatória apenas para abertura e validação
     let finalCtoNumero = ctoNumero.trim()
     const ceoPrefix = localCeo === 'arroio_do_sal' ? 'AKS' : 'RD'
-    if (!isRompimento) {
+    if (!isRompimento && !isPadronizacao) {
       if (isCeo) {
         if (!ceoSlots.p1.trim() || !ceoSlots.p2.trim()) {
           setErrorMsg(`Preencha os números da CEO no padrão ${ceoPrefix}-0-0-CD-1x16.`)
@@ -592,16 +604,16 @@ export default function NovaOS() {
       return
     }
 
-    // Metragem obrigatória apenas para CTO e Rompimento (não para CEO nem Validação)
-    if (!isCeo && !isValidacao) {
+    // Metragem obrigatória apenas para CTO e Rompimento (não para CEO, Validação nem Padronização)
+    if (!isCeo && !isValidacao && !isPadronizacao) {
       if (!metrosCabo || parseFloat(metrosCabo) < 0) {
         setErrorMsg('Informe a metragem de cabo utilizada (obrigatório).')
         return
       }
     }
 
-    // Potência obrigatória apenas quando NÃO for CEO
-    if (!isCeo) {
+    // Potência obrigatória apenas quando NÃO for CEO nem Padronização
+    if (!isCeo && !isPadronizacao) {
       const parsedPotencia = parseFloat(potencia.replace(',', '.'))
       if (!potencia.trim() || isNaN(parsedPotencia) || parsedPotencia < 0) {
         setErrorMsg('Informe o valor da potência aferida (obrigatório e deve ser maior ou igual a 0).')
@@ -610,7 +622,12 @@ export default function NovaOS() {
     }
 
     // Validação de fotos por tipo
-    if (isRompimento) {
+    if (isPadronizacao) {
+      if (!fotoAntes.file || !fotoDepois.file) {
+        setErrorMsg('Para Padronização de Caixa, informe as fotos de Antes e Depois do serviço.')
+        return
+      }
+    } else if (isRompimento) {
       if (!fotoCaboInicial.file || !fotoCaboFinal.file) {
         setErrorMsg('Para rompimento, informe as fotos do Cabo Inicial e Cabo Final.')
         return
@@ -667,7 +684,12 @@ export default function NovaOS() {
         // Comprimir e converter fotos para base64
         const fotosOffline: any[] = []
         const fotosList: { file: File; categoria: string }[] =
-          isRompimento
+          isPadronizacao
+            ? [
+              { file: fotoAntes.file!, categoria: 'antes' },
+              { file: fotoDepois.file!, categoria: 'depois' },
+            ]
+            : isRompimento
             ? [
               { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
               { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
@@ -700,7 +722,7 @@ export default function NovaOS() {
           localId: osId,
           dados_os: {
             tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-            cto_numero: finalCtoNumero || null,
+            cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
             endereco: endereco.trim(),
@@ -708,9 +730,9 @@ export default function NovaOS() {
             lat: lat!,
             lng: lng!,
             tecnico_id: tecnicoId,
-            metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
-            potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-            cor_capilar_alimentacao: finalCorCapilar,
+            metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
+            potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
+            cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
             observacoes: observations || null,
             regiao: finalRegiao,
           },
@@ -800,7 +822,7 @@ export default function NovaOS() {
       const insertPayload: Record<string, any> = {
         id: osId,
         tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-        cto_numero: finalCtoNumero || null,
+        cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
         os_numero: osNumeroAuto,
         empresa_id: empresaId,
         endereco: endereco.trim(),
@@ -810,9 +832,9 @@ export default function NovaOS() {
         tecnico_id: user.id,
         status: 'concluida',
         closed_at: now.toISOString(),
-        metros_cabo_utilizados: (isCeo || isValidacao) ? 0 : parseFloat(metrosCabo),
-        potencia: isCeo ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-        cor_capilar_alimentacao: finalCorCapilar,
+        metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
+        potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
+        cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
         observacoes: observations || null,
         regiao: finalRegiao,
       }
@@ -838,7 +860,12 @@ export default function NovaOS() {
       // Se a conexão oscilar no envio das imagens, a O.S. principal continua gravada.
       const fotoErrors: string[] = []
       const fotos: { state: PhotoState; category: string }[] =
-        isRompimento
+        isPadronizacao
+          ? [
+            { state: fotoAntes, category: 'antes' },
+            { state: fotoDepois, category: 'depois' },
+          ]
+          : isRompimento
           ? [
             { state: fotoCaboInicial, category: 'cabo_inicial' },
             { state: fotoCaboFinal, category: 'cabo_final' },
@@ -922,7 +949,7 @@ export default function NovaOS() {
           <span>Voltar</span>
         </Link>
         <h2 className="text-lg font-black text-white">
-          {isRompimento ? 'Registrar Rompimento' : isValidacao ? 'Registrar Validação' : isCeo ? 'Abertura de CEO' : 'Nova Instalação'}
+          {isPadronizacao ? 'Padronização de Caixa' : isRompimento ? 'Registrar Rompimento' : isValidacao ? 'Registrar Validação' : isCeo ? 'Abertura de CEO' : 'Nova Instalação'}
         </h2>
       </div>
 
@@ -974,6 +1001,17 @@ export default function NovaOS() {
                     setFotoContexto({ file: null, preview: null, uploading: false, url: null })
                   } else if (val === 'validacao' || val === 'Validação') {
                     setMetrosCabo('')
+                  } else if (val === 'padronizacao_caixa' || val === 'Padronização de Caixa') {
+                    setCtoNumero('')
+                    setCtoSlots({ p1: '', p2: '', p3: '' })
+                    setCeoSlots({ p1: '', p2: '' })
+                    setPotencia('')
+                    setMetrosCabo('')
+                    setCorCapilar('')
+                    setFotoPoste({ file: null, preview: null, uploading: false, url: null })
+                    setFotoAberta({ file: null, preview: null, uploading: false, url: null })
+                    setFotoFechada({ file: null, preview: null, uploading: false, url: null })
+                    setFotoContexto({ file: null, preview: null, uploading: false, url: null })
                   }
                 }}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -982,6 +1020,7 @@ export default function NovaOS() {
                 <option value="abertura_ceo">Abertura de CEO</option>
                 <option value="validacao">Validação</option>
                 <option value="rompimento">Rompimento</option>
+                <option value="padronizacao_caixa">Padronização de Caixa</option>
               </select>
             </div>
 
@@ -1006,7 +1045,7 @@ export default function NovaOS() {
               </div>
             )}
 
-            <div className="space-y-2">
+            {!isPadronizacao && (<div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-bold text-zinc-300">
                   {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
@@ -1124,7 +1163,7 @@ export default function NovaOS() {
                   ? `Digite apenas números nos campos "0". Fixos "${localCeo === 'arroio_do_sal' ? 'AKS-' : 'RD-'}" e "-CD-1x16" são automáticos.`
                   : 'Digite apenas números nos campos "0". Fixos traços e "-CTO-" são automáticos.'}
               </p>
-            </div>
+            </div>)}
 
             {/* Endereço e Bairro */}
             <div className="grid grid-cols-2 gap-2.5">
@@ -1231,7 +1270,7 @@ export default function NovaOS() {
             </div>
 
             {/* Cabos Utilizados (Metros) - Oculto para CEO e Validação */}
-            {!isCeo && !isValidacao && (
+            {!isCeo && !isValidacao && !isPadronizacao && (
               <div className="space-y-2">
                 <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
                   {isRompimento ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
@@ -1255,7 +1294,7 @@ export default function NovaOS() {
             )}
 
             {/* Potência do Sinal (dBm) - Oculto e não aplicável para CEO */}
-            {!isCeo && (
+            {!isCeo && !isPadronizacao && (
               <div className="space-y-2">
                 <Label htmlFor="potencia" className="text-sm font-bold text-zinc-300">
                   Potência (dBm) *
@@ -1279,7 +1318,7 @@ export default function NovaOS() {
             )}
 
             {/* Cor do Capilar de Alimentação */}
-            <div className="space-y-2">
+            {!isPadronizacao && (<div className="space-y-2">
               <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
                 Cor do Capilar de Alimentação
               </Label>
@@ -1304,7 +1343,7 @@ export default function NovaOS() {
                 <option value="laranja">🟠 Laranja</option>
                 <option value="aqua">🌐 Aqua</option>
               </select>
-            </div>
+            </div>)}
 
             {/* Observações */}
             <div className="space-y-2">
@@ -1333,7 +1372,57 @@ export default function NovaOS() {
           </CardHeader>
           <CardContent className="p-4 space-y-4">
 
-            {isRompimento ? (
+            {isPadronizacao ? (
+              <>
+                {/* Foto Antes */}
+                <div className="space-y-2 border-b border-zinc-800 pb-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">1. Foto Antes do Serviço *</Label>
+                    {fotoAntes.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoAntes.preview ? (
+                        <img src={fotoAntes.preview} alt="Antes" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-antes')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoAntes.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Foto Antes do Serviço
+                      </Button>
+                      <input id="input-foto-antes" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoAntes)} className="hidden" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Foto Depois */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-bold text-zinc-300">2. Foto Depois do Serviço *</Label>
+                    {fotoDepois.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {fotoDepois.preview ? (
+                        <img src={fotoDepois.preview} alt="Depois" className="h-full w-full object-cover" />
+                      ) : (
+                        <Camera className="h-6 w-6 text-zinc-700" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <Button type="button" onClick={() => document.getElementById('input-foto-depois')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
+                        {fotoDepois.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                        Foto Depois do Serviço
+                      </Button>
+                      <input id="input-foto-depois" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoDepois)} className="hidden" />
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : isRompimento ? (
               <>
                 {/* Cabo Inicial */}
                 <div className="space-y-2 border-b border-zinc-800 pb-4">
@@ -1514,7 +1603,9 @@ export default function NovaOS() {
               Salvando...
             </>
           ) : (
-            isRompimento
+            isPadronizacao
+              ? 'Registrar Padronização'
+              : isRompimento
               ? 'Registrar Rompimento'
               : isValidacao
                 ? 'Registrar Validação'

@@ -51,6 +51,8 @@ const FOTO_LABELS: Record<string, string> = {
   contexto: 'Potência da Caixa',
   cabo_inicial: 'Cabo Inicial',
   cabo_final: 'Cabo Final',
+  antes: 'Antes',
+  depois: 'Depois',
 }
 
 const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
@@ -69,6 +71,8 @@ const TIPO_SERVICO_LABELS: Record<string, string> = {
   'Validação': 'Validação',
   'rompimento': 'Rompimento',
   'Rompimento': 'Rompimento',
+  'padronizacao_caixa': 'Padronização de Caixa',
+  'Padronização de Caixa': 'Padronização de Caixa',
 }
 
 // Retorna os slots fixos e obrigatórios de fotos com base no tipo de serviço
@@ -78,6 +82,12 @@ function getRequiredSlots(tipoServico: string): SlotConfig[] {
     return [
       { categoria: 'cabo_inicial', label: 'Cabo Inicial', descricao: 'Metragem inicial do trecho rompido' },
       { categoria: 'cabo_final', label: 'Cabo Final', descricao: 'Metragem final do trecho rompido' },
+    ]
+  }
+  if (norm.includes('padroniza')) {
+    return [
+      { categoria: 'antes', label: 'Antes', descricao: 'Foto da caixa antes da padronização' },
+      { categoria: 'depois', label: 'Depois', descricao: 'Foto da caixa depois da padronização' },
     ]
   }
   if (norm.includes('ceo') || norm.includes('validacao') || norm.includes('validação')) {
@@ -588,6 +598,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                       <option value="Abertura de CEO">🏢 Abertura de CEO</option>
                       <option value="Validação">✅ Validação</option>
                       <option value="Rompimento">⚡ Rompimento</option>
+                      <option value="Padronização de Caixa">📦 Padronização de Caixa</option>
                     </select>
                   </div>
 
