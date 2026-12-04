@@ -16,14 +16,22 @@ interface FotoOffline {
   nome: string;
 }
 
+interface LocalizacaoOffline {
+  tipo: 'principal' | 'cabo_inicial' | 'cabo_final';
+  lat: number;
+  lng: number;
+  precisao_gps?: number | null;
+}
+
 interface DadosOS {
+  tipo_servico?: string | null;
   cto_numero: string;
   os_numero: string;
   empresa_id: string;
   endereco: string;
   bairro?: string;
-  lat: number;
-  lng: number;
+  lat?: number | null;
+  lng?: number | null;
   tecnico_id: string;
   metros_cabo_utilizados: number;
   observacoes: string | null;
@@ -35,6 +43,7 @@ interface OrdemPendente {
   id: number;
   localId: string;
   dados_os: DadosOS;
+  localizacoes?: LocalizacaoOffline[];
   fotos: FotoOffline[];
   created_at: string;
   status: string;
@@ -160,13 +169,14 @@ async function processarFilaOffline(): Promise<void> {
         fotoUrls.push({ categoria: foto.categoria, url: publicUrl });
       }
 
-      // Insert OS
+      // Insert OS (remove lat/lng legados antes de enviar ao Supabase)
+      const { lat: legacyLat, lng: legacyLng, ...osPayload } = ordem.dados_os;
       const osRes = await fetch(`${SUPABASE_URL}/rest/v1/ordens_servico`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           id: ordem.localId,
-          ...ordem.dados_os,
+          ...osPayload,
           status: 'concluida',
           closed_at: ordem.created_at,
         }),
@@ -175,6 +185,46 @@ async function processarFilaOffline(): Promise<void> {
       if (!osRes.ok) {
         const err = await osRes.text();
         throw new Error(`Insert OS: ${err}`);
+      }
+
+      // Insert localizações em os_localizacoes (com fallback legado)
+      const isRompimento = (ordem.dados_os.tipo_servico || '').toLowerCase().includes('rompimento');
+      const localizacoes: LocalizacaoOffline[] =
+        ordem.localizacoes && ordem.localizacoes.length > 0
+          ? ordem.localizacoes
+          : legacyLat != null && legacyLng != null
+            ? [
+                {
+                  tipo: isRompimento ? 'cabo_inicial' : 'principal',
+                  lat: legacyLat,
+                  lng: legacyLng,
+                  precisao_gps: null,
+                },
+              ]
+            : [];
+
+      if (localizacoes.length > 0) {
+        const locRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/os_localizacoes?on_conflict=os_id,tipo`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(
+              localizacoes.map((loc) => ({
+                os_id: ordem.localId,
+                tipo: loc.tipo,
+                lat: loc.lat,
+                lng: loc.lng,
+                precisao_gps: loc.precisao_gps ?? null,
+              }))
+            ),
+          }
+        );
+
+        if (!locRes.ok) {
+          const locErr = await locRes.text();
+          throw new Error(`Insert Localizações: ${locErr}`);
+        }
       }
 
       // Insert fotos

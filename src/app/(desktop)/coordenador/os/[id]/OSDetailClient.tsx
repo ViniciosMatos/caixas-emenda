@@ -17,6 +17,8 @@ import {
   Zap,
 } from 'lucide-react'
 import type { OSDetail } from './page'
+import { LOCALIZACAO_LABELS } from '@/lib/localizacoes'
+import { OSLocalizacoesMap } from '@/components/desktop/OSLocalizacoesMap'
 
 // Labels para categorias de foto
 const FOTO_LABELS: Record<string, string> = {
@@ -228,10 +230,19 @@ export default function OSDetailClient({ os }: Props) {
                   <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                 </div>
                 <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
-                {os.lat && os.lng && (
-                  <p className="text-zinc-500 text-xs font-mono">
-                    LAT: {os.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {os.lng.toFixed(6)}
-                  </p>
+                {os.localizacoes.length > 0 && (
+                  <div className="space-y-1">
+                    {os.localizacoes.map((loc) => (
+                      <p key={loc.id || loc.tipo} className="text-zinc-500 text-xs font-mono">
+                        {os.localizacoes.length > 1 && (
+                          <span className="text-zinc-400 font-sans font-semibold mr-2">
+                            {LOCALIZACAO_LABELS[loc.tipo] || loc.tipo}:
+                          </span>
+                        )}
+                        LAT: {loc.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {loc.lng.toFixed(6)}
+                      </p>
+                    ))}
+                  </div>
                 )}
               </div>
 
@@ -308,34 +319,12 @@ export default function OSDetailClient({ os }: Props) {
                 )}
               </div>
 
-              {/* Mapa */}
-              {os.lat && os.lng && (
-                <div data-html2canvas-ignore className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-cyan-400" />
-                    <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Localização no Mapa</h3>
-                  </div>
-                  <div className="rounded-lg overflow-hidden border border-zinc-800">
-                    <iframe
-                      title="Localização da O.S."
-                      width="100%"
-                      height="280"
-                      style={{ border: 0 }}
-                      loading="lazy"
-                      src={`https://maps.google.com/maps?q=${os.lat},${os.lng}&z=15&output=embed`}
-                    />
-                  </div>
-                  <a
-                    href={`https://www.google.com/maps?q=${os.lat},${os.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-cyan-400 font-semibold hover:underline"
-                  >
-                    <MapPin className="h-3 w-3" />
-                    Abrir no Google Maps
-                  </a>
-                </div>
-              )}
+              {/* Mapas */}
+              <OSLocalizacoesMap
+                localizacoes={os.localizacoes}
+                accent="cyan"
+                externalLinkLabel="Abrir no Google Maps"
+              />
             </div>
           </div>
         </div>

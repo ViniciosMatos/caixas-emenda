@@ -11,6 +11,7 @@ import {
   Filter,
 } from 'lucide-react'
 import type { AdminOSRow } from './page'
+import { extrairParLocalizacoes } from '@/lib/localizacoes'
 
 interface Props {
   ordens: AdminOSRow[]
@@ -108,27 +109,34 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
       'Endereco',
       'Latitude',
       'Longitude',
+      'Latitude Final',
+      'Longitude Final',
       'Metros de Cabo Utilizados',
       'Potencia (dBm)',
       'Observacoes',
       'Status',
     ]
 
-    const rows = filtered.map((os) => [
-      new Date(os.created_at).toLocaleDateString('pt-BR'),
-      os.os_numero || '',
-      TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
-      os.cto_numero ? `${os.cto_numero}` : '',
-      os.tecnico?.nome || 'Sem técnico',
-      os.empresa?.nome || 'N/A',
-      os.endereco || '',
-      os.lat ? os.lat.toString() : '',
-      os.lng ? os.lng.toString() : '',
-      os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
-      os.potencia != null ? os.potencia.toString() : '',
-      os.observacoes || '',
-      STATUS_STYLES[os.status]?.label || os.status,
-    ])
+    const rows = filtered.map((os) => {
+      const { inicial, final } = extrairParLocalizacoes(os.localizacoes, os.lat, os.lng, os.tipo_servico)
+      return [
+        new Date(os.created_at).toLocaleDateString('pt-BR'),
+        os.os_numero || '',
+        TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
+        os.cto_numero ? `${os.cto_numero}` : '',
+        os.tecnico?.nome || 'Sem técnico',
+        os.empresa?.nome || 'N/A',
+        os.endereco || '',
+        inicial ? inicial.lat.toString() : '',
+        inicial ? inicial.lng.toString() : '',
+        final ? final.lat.toString() : '',
+        final ? final.lng.toString() : '',
+        os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
+        os.potencia != null ? os.potencia.toString() : '',
+        os.observacoes || '',
+        STATUS_STYLES[os.status]?.label || os.status,
+      ]
+    })
 
     const csvContent = [
       headers.join(';'),

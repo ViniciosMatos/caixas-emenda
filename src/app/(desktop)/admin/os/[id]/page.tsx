@@ -1,6 +1,8 @@
 import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
 import AdminOSDetailClient from './AdminOSDetailClient'
+import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 
 export interface AdminOSDetail {
   id: string
@@ -11,6 +13,7 @@ export interface AdminOSDetail {
   bairro?: string | null
   lat: number | null
   lng: number | null
+  localizacoes: OSLocalizacao[]
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   metros_cabo_utilizados: number | null
   potencia: number | null
@@ -44,12 +47,24 @@ export default async function AdminOSDetailPage({
   const { id } = await params
   const supabase = await createClient()
 
-  // 1. Verificar autenticação
+  // 1. Verificar autenticação e papel admin
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/')
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile || profile.role !== 'admin') {
+    redirect('/')
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
+
   // 2. Buscar O.S. com joins
-  let { data: os, error } = await supabase
+  let { data: os, error } = await db
     .from('ordens_servico')
     .select(`
       id,
@@ -58,8 +73,6 @@ export default async function AdminOSDetailPage({
       os_numero,
       endereco,
       bairro,
-      lat,
-      lng,
       status,
       metros_cabo_utilizados,
       potencia,
@@ -78,7 +91,7 @@ export default async function AdminOSDetailPage({
   // Se falhar (por exemplo, coluna 'bairro' ainda não adicionada no Supabase), tenta sem ela
   if (error) {
     console.warn('[AdminOS] Falha na consulta inicial, tentando sem coluna bairro:', error.message)
-    const fallback = await supabase
+    const fallback = await db
       .from('ordens_servico')
       .select(`
         id,
@@ -86,8 +99,6 @@ export default async function AdminOSDetailPage({
         cto_numero,
         os_numero,
         endereco,
-        lat,
-        lng,
         status,
         metros_cabo_utilizados,
         potencia,
@@ -114,21 +125,31 @@ export default async function AdminOSDetailPage({
     notFound()
   }
 
-  // 3. Buscar fotos associadas
-  const { data: fotos } = await supabase
-    .from('os_fotos')
-    .select('id, url_foto, categoria, created_at')
-    .eq('os_id', id)
-    .order('created_at', { ascending: true })
+  // 3. Buscar fotos e localizações associadas
+  const [{ data: fotos }, { data: locsData }] = await Promise.all([
+    db
+      .from('os_fotos')
+      .select('id, url_foto, categoria, created_at')
+      .eq('os_id', id)
+      .order('created_at', { ascending: true }),
+    db
+      .from('os_localizacoes')
+      .select('id, tipo, lat, lng, precisao_gps')
+      .eq('os_id', id),
+  ])
+
+  const osLegacyLat = (os as { lat?: number | null }).lat ?? null
+  const osLegacyLng = (os as { lng?: number | null }).lng ?? null
+  const localizacoes = normalizarLocalizacoes(locsData, osLegacyLat, osLegacyLng, os.tipo_servico)
 
   // 4. Buscar todos os técnicos e empresas para os selects de edição
-  const { data: tecnicos } = await supabase
+  const { data: tecnicos } = await db
     .from('profiles')
     .select('id, nome')
     .eq('role', 'tecnico')
     .order('nome')
 
-  const { data: empresas } = await supabase
+  const { data: empresas } = await db
     .from('empresas')
     .select('id, nome')
     .order('nome')
@@ -140,8 +161,9 @@ export default async function AdminOSDetailPage({
     os_numero: os.os_numero,
     endereco: os.endereco,
     bairro: os.bairro || '',
-    lat: os.lat,
-    lng: os.lng,
+    lat: localizacoes[0]?.lat ?? osLegacyLat,
+    lng: localizacoes[0]?.lng ?? osLegacyLng,
+    localizacoes,
     status: os.status,
     metros_cabo_utilizados: os.metros_cabo_utilizados,
     potencia: os.potencia,

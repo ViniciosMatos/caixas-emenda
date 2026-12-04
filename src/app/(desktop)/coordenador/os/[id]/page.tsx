@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { getAdminClient } from '@/utils/supabase/admin'
 import OSDetailClient from './OSDetailClient'
+import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 
 // Tipagem completa dos detalhes da O.S.
 export interface OSDetail {
@@ -13,6 +14,7 @@ export interface OSDetail {
   bairro?: string | null
   lat: number | null
   lng: number | null
+  localizacoes: OSLocalizacao[]
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   metros_cabo_utilizados: number | null
   potencia: number | null
@@ -67,8 +69,6 @@ export default async function OSDetailPage({
       os_numero,
       endereco,
       bairro,
-      lat,
-      lng,
       status,
       metros_cabo_utilizados,
       potencia,
@@ -98,8 +98,6 @@ export default async function OSDetailPage({
         cto_numero,
         os_numero,
         endereco,
-        lat,
-        lng,
         status,
         metros_cabo_utilizados,
         potencia,
@@ -129,11 +127,21 @@ export default async function OSDetailPage({
     notFound()
   }
 
-  // 3. Buscar fotos associadas à O.S.
-  const { data: fotos } = await db
-    .from('os_fotos')
-    .select('id, url_foto, categoria')
-    .eq('os_id', id)
+  // 3. Buscar fotos e localizações associadas à O.S.
+  const [{ data: fotos }, { data: locsData }] = await Promise.all([
+    db
+      .from('os_fotos')
+      .select('id, url_foto, categoria')
+      .eq('os_id', id),
+    db
+      .from('os_localizacoes')
+      .select('id, tipo, lat, lng, precisao_gps')
+      .eq('os_id', id),
+  ])
+
+  const osLegacyLat = (os as { lat?: number | null }).lat ?? null
+  const osLegacyLng = (os as { lng?: number | null }).lng ?? null
+  const localizacoes = normalizarLocalizacoes(locsData, osLegacyLat, osLegacyLng, os.tipo_servico)
 
   // Montar o objeto completo
   const detail: OSDetail = {
@@ -143,8 +151,9 @@ export default async function OSDetailPage({
     os_numero: os.os_numero,
     endereco: os.endereco,
     bairro: os.bairro || '',
-    lat: os.lat,
-    lng: os.lng,
+    lat: localizacoes[0]?.lat ?? osLegacyLat,
+    lng: localizacoes[0]?.lng ?? osLegacyLng,
+    localizacoes,
     status: os.status,
     metros_cabo_utilizados: os.metros_cabo_utilizados,
     potencia: os.potencia,

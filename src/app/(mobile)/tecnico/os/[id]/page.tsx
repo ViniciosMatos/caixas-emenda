@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { getTecnicoOSDetail, updateTecnicoOS, type TecnicoOSDetail } from '@/app/(mobile)/tecnico/tecnico-actions'
 import { db } from '@/lib/offlineDB'
+import { LOCALIZACAO_LABELS, normalizarLocalizacoes } from '@/lib/localizacoes'
 
 const FOTO_LABELS: Record<string, string> = {
   poste: 'Poste',
@@ -96,6 +97,13 @@ export default function DetalhesOS() {
               categoria: f.categoria,
             }))
 
+            const localizacoes = normalizarLocalizacoes(
+              pendente.localizacoes,
+              pendente.dados_os.lat,
+              pendente.dados_os.lng,
+              pendente.dados_os.tipo_servico
+            )
+
             const osLocal: TecnicoOSDetail = {
               id: pendente.localId,
               tipo_servico: pendente.dados_os.tipo_servico || 'abertura_cto',
@@ -103,8 +111,8 @@ export default function DetalhesOS() {
               os_numero: pendente.dados_os.os_numero || 'Pendente',
               endereco: pendente.dados_os.endereco,
               bairro: pendente.dados_os.bairro || null,
-              lat: pendente.dados_os.lat,
-              lng: pendente.dados_os.lng,
+              lat: localizacoes[0]?.lat ?? pendente.dados_os.lat ?? null,
+              lng: localizacoes[0]?.lng ?? pendente.dados_os.lng ?? null,
               status: 'concluida',
               metros_cabo_utilizados: pendente.dados_os.metros_cabo_utilizados || null,
               potencia: pendente.dados_os.potencia || null,
@@ -115,6 +123,7 @@ export default function DetalhesOS() {
               closed_at: pendente.created_at,
               empresa: { id: pendente.dados_os.empresa_id, nome: 'Gravado no dispositivo' },
               fotos: fotosFormatadas,
+              localizacoes,
             }
 
             setOs(osLocal)
@@ -321,20 +330,31 @@ export default function DetalhesOS() {
           </div>
 
           {/* GPS Coordenadas e Link Google Maps */}
-          {os.lat != null && os.lng != null && (
-            <div className="border-b border-zinc-800 pb-3 flex items-center justify-between gap-2">
-              <div className="text-xs font-mono text-zinc-400">
-                LAT: {os.lat.toFixed(6)} • LNG: {os.lng.toFixed(6)}
-              </div>
-              <a
-                href={`https://www.google.com/maps?q=${os.lat},${os.lng}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300 font-bold bg-cyan-950/40 border border-cyan-800/40 px-2.5 py-1 rounded-lg"
-              >
-                <span>Ver no Mapa</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+          {os.localizacoes && os.localizacoes.length > 0 && (
+            <div className="border-b border-zinc-800 pb-3 space-y-2.5">
+              {os.localizacoes.map((loc) => (
+                <div key={loc.id || loc.tipo} className="flex items-center justify-between gap-2">
+                  <div>
+                    {os.localizacoes.length > 1 && (
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        {LOCALIZACAO_LABELS[loc.tipo] || loc.tipo}
+                      </p>
+                    )}
+                    <div className="text-xs font-mono text-zinc-400">
+                      LAT: {loc.lat.toFixed(6)} • LNG: {loc.lng.toFixed(6)}
+                    </div>
+                  </div>
+                  <a
+                    href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300 font-bold bg-cyan-950/40 border border-cyan-800/40 px-2.5 py-1 rounded-lg shrink-0"
+                  >
+                    <span>Ver no Mapa</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              ))}
             </div>
           )}
 

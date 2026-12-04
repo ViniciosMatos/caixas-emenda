@@ -4,6 +4,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { db, base64ToBlob, type OrdemPendente } from './offlineDB';
+import { normalizarLocalizacoes } from './localizacoes';
 
 // ─── Upload de fotos ──────────────────────────────────────────────────────────
 
@@ -48,16 +49,43 @@ async function sincronizarUmaOS(
   }
 
   // 2. Inserir/Atualizar OS principal (upsert idempotente para suportar reconexão/retry)
+  const { lat: legacyLat, lng: legacyLng, ...osPayload } = ordem.dados_os;
   const { error: osError } = await supabase
     .from('ordens_servico')
     .upsert({
       id: ordem.localId,
-      ...ordem.dados_os,
+      ...osPayload,
       status: 'concluida',
       closed_at: ordem.created_at,
     }, { onConflict: 'id' });
 
   if (osError) throw new Error(`Insert OS: ${osError.message}`);
+
+  // 2b. Inserir/Atualizar localizações em os_localizacoes (com fallback legado)
+  const locs = normalizarLocalizacoes(
+    ordem.localizacoes,
+    legacyLat,
+    legacyLng,
+    ordem.dados_os.tipo_servico
+  );
+
+  if (locs.length > 0) {
+    await supabase.from('os_localizacoes').delete().eq('os_id', ordem.localId);
+    const { error: locError } = await supabase
+      .from('os_localizacoes')
+      .insert(
+        locs.map((loc) => ({
+          os_id: ordem.localId,
+          tipo: loc.tipo,
+          lat: loc.lat,
+          lng: loc.lng,
+          precisao_gps: loc.precisao_gps ?? null,
+        }))
+      );
+    if (locError) {
+      throw new Error(`Insert Localizações: ${locError.message}`);
+    }
+  }
 
   // 3. Inserir registros de fotos (remove antigas antes para idempotência)
   await supabase.from('os_fotos').delete().eq('os_id', ordem.localId);

@@ -10,6 +10,7 @@
 CREATE TYPE user_role AS ENUM ('tecnico', 'coordenador', 'admin');
 CREATE TYPE os_status AS ENUM ('aberta', 'em_andamento', 'pendente', 'concluida');
 CREATE TYPE foto_categoria AS ENUM ('poste', 'caixa_aberta', 'caixa_fechada', 'contexto', 'cabo_inicial', 'cabo_final', 'antes', 'depois');
+CREATE TYPE localizacao_tipo AS ENUM ('principal', 'cabo_inicial', 'cabo_final');
 
 -- ============================================
 -- 2. TABELAS
@@ -50,20 +51,34 @@ CREATE TABLE tecnico_empresas (
 -- Tabela de Ordens de Serviço
 CREATE TABLE ordens_servico (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo_servico TEXT NOT NULL DEFAULT 'abertura_cto',
   cto_numero TEXT,
   os_numero TEXT,
   endereco TEXT NOT NULL,
   bairro TEXT NOT NULL,
-  lat FLOAT8,
-  lng FLOAT8,
   empresa_id UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
   tecnico_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
   status os_status NOT NULL DEFAULT 'aberta',
   metros_cabo_utilizados NUMERIC,
+  potencia NUMERIC,
+  cor_capilar_alimentacao TEXT,
   observacoes TEXT,
   regiao TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   closed_at TIMESTAMPTZ
+);
+
+-- Tabela de localizações das O.S. (1:N, espelha padrão de os_fotos)
+-- Serviços comuns gravam 1 registro ('principal'); rompimento grava 2 ('cabo_inicial' e 'cabo_final').
+CREATE TABLE os_localizacoes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  os_id UUID NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+  tipo localizacao_tipo NOT NULL DEFAULT 'principal',
+  lat FLOAT8 NOT NULL,
+  lng FLOAT8 NOT NULL,
+  precisao_gps FLOAT8,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (os_id, tipo)
 );
 
 -- Tabela de fotos das O.S.
@@ -85,8 +100,9 @@ CREATE INDEX idx_te_tecnico_id       ON tecnico_empresas(tecnico_id);
 CREATE INDEX idx_te_empresa_id       ON tecnico_empresas(empresa_id);
 CREATE INDEX idx_os_empresa_id       ON ordens_servico(empresa_id);
 CREATE INDEX idx_os_tecnico_id       ON ordens_servico(tecnico_id);
-CREATE INDEX idx_os_status           ON ordens_servico(status);
-CREATE INDEX idx_os_fotos_os_id      ON os_fotos(os_id);
+CREATE INDEX idx_os_status              ON ordens_servico(status);
+CREATE INDEX idx_os_localizacoes_os_id  ON os_localizacoes(os_id);
+CREATE INDEX idx_os_fotos_os_id         ON os_fotos(os_id);
 
 -- ============================================
 -- 4. FUNÇÕES AUXILIARES
@@ -206,6 +222,7 @@ ALTER TABLE empresas         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tecnico_empresas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ordens_servico   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE os_localizacoes  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE os_fotos         ENABLE ROW LEVEL SECURITY;
 
 -- ----------------------------------------
@@ -459,6 +476,37 @@ CREATE POLICY "Admins gerenciam fotos"
   TO authenticated
   USING (public.get_my_role() = 'admin')
   WITH CHECK (public.get_my_role() = 'admin');
+
+-- ----------------------------------------
+-- POLÍTICAS: os_localizacoes
+-- ----------------------------------------
+
+CREATE OR REPLACE FUNCTION public.can_access_os(p_os_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT auth.uid() IS NOT NULL AND (
+    public.get_my_role() = 'admin'
+    OR EXISTS (
+      SELECT 1 FROM public.ordens_servico os
+      WHERE os.id = p_os_id
+        AND (
+          os.tecnico_id = auth.uid()
+          OR (
+            public.get_my_role() = 'coordenador'
+            AND os.empresa_id = public.get_my_empresa_id()
+          )
+        )
+    )
+  );
+$$;
+
+CREATE POLICY "Usuarios autorizados gerenciam localizacoes"
+  ON os_localizacoes FOR ALL
+  TO authenticated
+  USING (public.can_access_os(os_id))
+  WITH CHECK (public.can_access_os(os_id));
 
 -- ============================================
 -- 6. STORAGE BUCKET (para fotos das O.S.)

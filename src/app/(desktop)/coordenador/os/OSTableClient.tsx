@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, Calendar, ClipboardList, FileSpreadsheet } from 'lucide-react'
 import type { OSRow } from './page'
+import { extrairParLocalizacoes } from '@/lib/localizacoes'
 
 interface Props {
   ordens: OSRow[]
@@ -74,26 +75,33 @@ export default function OSTableClient({ ordens }: Props) {
       'Endereco',
       'Latitude',
       'Longitude',
+      'Latitude Final',
+      'Longitude Final',
       'Metros de Cabo Utilizados',
       'Potencia (dBm)',
       'Observacoes',
       'Status'
     ]
 
-    const rows = filtered.map(os => [
-      new Date(os.created_at).toLocaleDateString('pt-BR'),
-      os.os_numero || '',
-      TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
-      os.cto_numero ? `${os.cto_numero}` : '',
-      os.tecnico?.nome || 'Sem técnico',
-      os.endereco || '',
-      os.lat ? os.lat.toString() : '',
-      os.lng ? os.lng.toString() : '',
-      os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
-      os.potencia != null ? os.potencia.toString() : '',
-      os.observacoes || '',
-      'Concluída'
-    ])
+    const rows = filtered.map(os => {
+      const { inicial, final } = extrairParLocalizacoes(os.localizacoes, os.lat, os.lng, os.tipo_servico)
+      return [
+        new Date(os.created_at).toLocaleDateString('pt-BR'),
+        os.os_numero || '',
+        TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
+        os.cto_numero ? `${os.cto_numero}` : '',
+        os.tecnico?.nome || 'Sem técnico',
+        os.endereco || '',
+        inicial ? inicial.lat.toString() : '',
+        inicial ? inicial.lng.toString() : '',
+        final ? final.lat.toString() : '',
+        final ? final.lng.toString() : '',
+        os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
+        os.potencia != null ? os.potencia.toString() : '',
+        os.observacoes || '',
+        'Concluída'
+      ]
+    })
 
     const csvContent = [
       headers.join(';'),

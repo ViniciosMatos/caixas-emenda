@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { getAdminClient } from '@/utils/supabase/admin'
 import OSTableClient from './OSTableClient'
+import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 
 // Tipagem dos dados que chegam do Supabase para a tabela
 export interface OSRow {
@@ -12,6 +13,7 @@ export interface OSRow {
   endereco: string
   lat?: number | null
   lng?: number | null
+  localizacoes?: OSLocalizacao[]
   metros_cabo_utilizados: number | null
   potencia?: number | null
   observacoes: string | null
@@ -52,8 +54,6 @@ export default async function OrdensDeServicoPage() {
       cto_numero,
       os_numero,
       endereco,
-      lat,
-      lng,
       metros_cabo_utilizados,
       potencia,
       observacoes,
@@ -69,23 +69,50 @@ export default async function OrdensDeServicoPage() {
     console.error('Erro ao buscar ordens de serviço:', error.message)
   }
 
+  // Buscar localizações em os_localizacoes (tolerante antes da migration)
+  const osIds = (ordens || []).map((o: any) => o.id)
+  const locsByOs = new Map<string, any[]>()
+  if (osIds.length > 0) {
+    const { data: locsData } = await db
+      .from('os_localizacoes')
+      .select('id, os_id, tipo, lat, lng, precisao_gps')
+      .in('os_id', osIds)
+
+    ;(locsData || []).forEach((loc: any) => {
+      const arr = locsByOs.get(loc.os_id) || []
+      arr.push(loc)
+      locsByOs.set(loc.os_id, arr)
+    })
+  }
+
   // Normalizar os dados para o client component
-  const rows: OSRow[] = (ordens || []).map((os: any) => ({
-    id: os.id,
-    tipo_servico: os.tipo_servico || 'Abertura de CTO',
-    cto_numero: os.cto_numero,
-    os_numero: os.os_numero,
-    endereco: os.endereco,
-    lat: os.lat,
-    lng: os.lng,
-    metros_cabo_utilizados: os.metros_cabo_utilizados,
-    potencia: os.potencia,
-    observacoes: os.observacoes,
-    status: os.status,
-    created_at: os.created_at,
-    closed_at: os.closed_at,
-    tecnico: os.tecnico,
-  }))
+  const rows: OSRow[] = (ordens || []).map((os: any) => {
+    const legacyLat = (os as { lat?: number | null }).lat ?? null
+    const legacyLng = (os as { lng?: number | null }).lng ?? null
+    const localizacoes = normalizarLocalizacoes(
+      locsByOs.get(os.id),
+      legacyLat,
+      legacyLng,
+      os.tipo_servico
+    )
+    return {
+      id: os.id,
+      tipo_servico: os.tipo_servico || 'Abertura de CTO',
+      cto_numero: os.cto_numero,
+      os_numero: os.os_numero,
+      endereco: os.endereco,
+      lat: localizacoes[0]?.lat ?? legacyLat,
+      lng: localizacoes[0]?.lng ?? legacyLng,
+      localizacoes,
+      metros_cabo_utilizados: os.metros_cabo_utilizados,
+      potencia: os.potencia,
+      observacoes: os.observacoes,
+      status: os.status,
+      created_at: os.created_at,
+      closed_at: os.closed_at,
+      tecnico: os.tecnico,
+    }
+  })
 
   return <OSTableClient ordens={rows} />
 }

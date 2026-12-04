@@ -13,6 +13,13 @@ export interface FotoOffline {
   nome: string;
 }
 
+export interface LocalizacaoOffline {
+  tipo: 'principal' | 'cabo_inicial' | 'cabo_final';
+  lat: number;
+  lng: number;
+  precisao_gps?: number | null;
+}
+
 export interface DadosOS {
   tipo_servico?: string | null;
   cto_numero: string | null;
@@ -20,8 +27,8 @@ export interface DadosOS {
   empresa_id: string;
   endereco: string;
   bairro?: string;
-  lat: number;
-  lng: number;
+  lat?: number | null;
+  lng?: number | null;
   tecnico_id: string;
   metros_cabo_utilizados: number;
   potencia?: number | null;
@@ -35,6 +42,7 @@ export interface OrdemPendente {
   /** UUID gerado offline */
   localId: string;
   dados_os: DadosOS;
+  localizacoes?: LocalizacaoOffline[];
   fotos: FotoOffline[];
   created_at: string;
   status: 'pendente' | 'sincronizando' | 'erro';

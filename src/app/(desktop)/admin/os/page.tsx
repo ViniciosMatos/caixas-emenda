@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { getAdminClient } from '@/utils/supabase/admin'
 import AdminOSTableClient from './AdminOSTableClient'
+import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 
 export interface AdminOSRow {
   id: string
@@ -10,6 +12,7 @@ export interface AdminOSRow {
   endereco: string
   lat?: number | null
   lng?: number | null
+  localizacoes?: OSLocalizacao[]
   metros_cabo_utilizados: number | null
   potencia?: number | null
   observacoes: string | null
@@ -29,12 +32,24 @@ export interface AdminOSRow {
 export default async function AdminOrdensDeServicoPage() {
   const supabase = await createClient()
 
-  // 1. Verificar autenticação
+  // 1. Verificar autenticação e papel admin
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/')
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile || profile.role !== 'admin') {
+    redirect('/')
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabase
+
   // 2. Buscar todas as O.S. (visão global do admin) com joins
-  const { data: ordens, error } = await supabase
+  const { data: ordens, error } = await db
     .from('ordens_servico')
     .select(`
       id,
@@ -42,8 +57,6 @@ export default async function AdminOrdensDeServicoPage() {
       cto_numero,
       os_numero,
       endereco,
-      lat,
-      lng,
       metros_cabo_utilizados,
       potencia,
       observacoes,
@@ -60,35 +73,62 @@ export default async function AdminOrdensDeServicoPage() {
   }
 
   // 3. Buscar empresas e técnicos para popular filtros
-  const { data: empresas } = await supabase
+  const { data: empresas } = await db
     .from('empresas')
     .select('id, nome')
     .order('nome')
 
-  const { data: tecnicos } = await supabase
+  const { data: tecnicos } = await db
     .from('profiles')
     .select('id, nome')
     .eq('role', 'tecnico')
     .order('nome')
 
+  // 4. Buscar localizações em os_localizacoes (tolerante antes da migration)
+  const osIds = (ordens || []).map((o: any) => o.id)
+  const locsByOs = new Map<string, any[]>()
+  if (osIds.length > 0) {
+    const { data: locsData } = await db
+      .from('os_localizacoes')
+      .select('id, os_id, tipo, lat, lng, precisao_gps')
+      .in('os_id', osIds)
+
+    ;(locsData || []).forEach((loc: any) => {
+      const arr = locsByOs.get(loc.os_id) || []
+      arr.push(loc)
+      locsByOs.set(loc.os_id, arr)
+    })
+  }
+
   // Normalizar os dados para o client component
-  const rows: AdminOSRow[] = (ordens || []).map((os: any) => ({
-    id: os.id,
-    tipo_servico: os.tipo_servico || 'Abertura de CTO',
-    cto_numero: os.cto_numero,
-    os_numero: os.os_numero,
-    endereco: os.endereco,
-    lat: os.lat,
-    lng: os.lng,
-    metros_cabo_utilizados: os.metros_cabo_utilizados,
-    potencia: os.potencia,
-    observacoes: os.observacoes,
-    status: os.status,
-    created_at: os.created_at,
-    closed_at: os.closed_at,
-    tecnico: os.tecnico,
-    empresa: os.empresa,
-  }))
+  const rows: AdminOSRow[] = (ordens || []).map((os: any) => {
+    const legacyLat = (os as { lat?: number | null }).lat ?? null
+    const legacyLng = (os as { lng?: number | null }).lng ?? null
+    const localizacoes = normalizarLocalizacoes(
+      locsByOs.get(os.id),
+      legacyLat,
+      legacyLng,
+      os.tipo_servico
+    )
+    return {
+      id: os.id,
+      tipo_servico: os.tipo_servico || 'Abertura de CTO',
+      cto_numero: os.cto_numero,
+      os_numero: os.os_numero,
+      endereco: os.endereco,
+      lat: localizacoes[0]?.lat ?? legacyLat,
+      lng: localizacoes[0]?.lng ?? legacyLng,
+      localizacoes,
+      metros_cabo_utilizados: os.metros_cabo_utilizados,
+      potencia: os.potencia,
+      observacoes: os.observacoes,
+      status: os.status,
+      created_at: os.created_at,
+      closed_at: os.closed_at,
+      tecnico: os.tecnico,
+      empresa: os.empresa,
+    }
+  })
 
   return (
     <AdminOSTableClient

@@ -26,6 +26,8 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { AdminOSDetail } from './page'
+import { extrairParLocalizacoes, LOCALIZACAO_LABELS, type OSLocalizacao } from '@/lib/localizacoes'
+import { OSLocalizacoesMap } from '@/components/desktop/OSLocalizacoesMap'
 
 interface Props {
   osInitial: AdminOSDetail
@@ -174,6 +176,8 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
+  const initialPar = extrairParLocalizacoes(os.localizacoes, os.lat, os.lng, os.tipo_servico)
+
   // Estado dos campos em edição
   const [formData, setFormData] = useState({
     os_numero: os.os_numero || '',
@@ -181,8 +185,10 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     tipo_servico: os.tipo_servico || 'Abertura de CTO',
     endereco: os.endereco || '',
     bairro: os.bairro || '',
-    lat: os.lat != null ? String(os.lat) : '',
-    lng: os.lng != null ? String(os.lng) : '',
+    lat: initialPar.inicial ? String(initialPar.inicial.lat) : '',
+    lng: initialPar.inicial ? String(initialPar.inicial.lng) : '',
+    lat_final: initialPar.final ? String(initialPar.final.lat) : '',
+    lng_final: initialPar.final ? String(initialPar.final.lng) : '',
     status: os.status,
     metros_cabo_utilizados: os.metros_cabo_utilizados != null ? String(os.metros_cabo_utilizados) : '',
     potencia: os.potencia != null ? String(os.potencia) : '',
@@ -206,14 +212,17 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
 
   // Entrar no modo edição
   function handleStartEdit() {
+    const par = extrairParLocalizacoes(os.localizacoes, os.lat, os.lng, os.tipo_servico)
     setFormData({
       os_numero: os.os_numero || '',
       cto_numero: os.cto_numero || '',
       tipo_servico: os.tipo_servico || 'Abertura de CTO',
       endereco: os.endereco || '',
       bairro: os.bairro || '',
-      lat: os.lat != null ? String(os.lat) : '',
-      lng: os.lng != null ? String(os.lng) : '',
+      lat: par.inicial ? String(par.inicial.lat) : '',
+      lng: par.inicial ? String(par.inicial.lng) : '',
+      lat_final: par.final ? String(par.final.lat) : '',
+      lng_final: par.final ? String(par.final.lng) : '',
       status: os.status,
       metros_cabo_utilizados: os.metros_cabo_utilizados != null ? String(os.metros_cabo_utilizados) : '',
       potencia: os.potencia != null ? String(os.potencia) : '',
@@ -290,8 +299,27 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     try {
       const latNumber = formData.lat.trim() !== '' ? parseFloat(formData.lat) : null
       const lngNumber = formData.lng.trim() !== '' ? parseFloat(formData.lng) : null
+      const latFinalNumber = formData.lat_final.trim() !== '' ? parseFloat(formData.lat_final) : null
+      const lngFinalNumber = formData.lng_final.trim() !== '' ? parseFloat(formData.lng_final) : null
       const metrosNumber = formData.metros_cabo_utilizados.trim() !== '' ? parseFloat(formData.metros_cabo_utilizados) : null
       const potenciaNumber = formData.potencia.trim() !== '' ? parseFloat(formData.potencia) : null
+      const isRompimentoEdit = formData.tipo_servico.toLowerCase().includes('rompimento')
+
+      const updatedLocalizacoes: OSLocalizacao[] = []
+      if (latNumber != null && lngNumber != null && !Number.isNaN(latNumber) && !Number.isNaN(lngNumber)) {
+        updatedLocalizacoes.push({
+          tipo: isRompimentoEdit ? 'cabo_inicial' : 'principal',
+          lat: latNumber,
+          lng: lngNumber,
+        })
+      }
+      if (isRompimentoEdit && latFinalNumber != null && lngFinalNumber != null && !Number.isNaN(latFinalNumber) && !Number.isNaN(lngFinalNumber)) {
+        updatedLocalizacoes.push({
+          tipo: 'cabo_final',
+          lat: latFinalNumber,
+          lng: lngFinalNumber,
+        })
+      }
 
       // 1. Atualizar campos da Ordem de Serviço
       const payload: Record<string, any> = {
@@ -300,8 +328,6 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         tipo_servico: formData.tipo_servico,
         endereco: formData.endereco.trim(),
         bairro: formData.bairro.trim(),
-        lat: latNumber,
-        lng: lngNumber,
         status: formData.status,
         metros_cabo_utilizados: metrosNumber,
         potencia: potenciaNumber,
@@ -337,6 +363,28 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       }
 
       if (osUpdateError) throw osUpdateError
+
+      // 1b. Atualizar localizações na tabela `os_localizacoes`
+      const { error: delLocErr } = await supabase
+        .from('os_localizacoes')
+        .delete()
+        .eq('os_id', os.id)
+
+      if (delLocErr) throw delLocErr
+
+      if (updatedLocalizacoes.length > 0) {
+        const { error: insLocErr } = await supabase
+          .from('os_localizacoes')
+          .insert(
+            updatedLocalizacoes.map((loc) => ({
+              os_id: os.id,
+              tipo: loc.tipo,
+              lat: loc.lat,
+              lng: loc.lng,
+            }))
+          )
+        if (insLocErr) throw insLocErr
+      }
 
       // 2. Fazer upload e persistir fotos que foram substituídas
       const updatedFotos = [...os.fotos]
@@ -404,6 +452,9 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       setOs((prev) => ({
         ...prev,
         ...payload,
+        lat: latNumber,
+        lng: lngNumber,
+        localizacoes: updatedLocalizacoes,
         tecnico: selectedTecnico ? { id: selectedTecnico.id, nome: selectedTecnico.nome } : null,
         empresa: selectedEmpresa ? { id: selectedEmpresa.id, nome: selectedEmpresa.nome } : null,
         fotos: updatedFotos,
@@ -725,7 +776,9 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
 
                   {/* Latitude */}
                   <div className="space-y-1.5">
-                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Latitude (GPS)</label>
+                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">
+                      {formData.tipo_servico.toLowerCase().includes('rompimento') ? 'Latitude Inicial (GPS)' : 'Latitude (GPS)'}
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -738,7 +791,9 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
 
                   {/* Longitude */}
                   <div className="space-y-1.5">
-                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Longitude (GPS)</label>
+                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">
+                      {formData.tipo_servico.toLowerCase().includes('rompimento') ? 'Longitude Inicial (GPS)' : 'Longitude (GPS)'}
+                    </label>
                     <input
                       type="number"
                       step="any"
@@ -748,6 +803,36 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                       className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
                     />
                   </div>
+
+                  {formData.tipo_servico.toLowerCase().includes('rompimento') && (
+                    <>
+                      {/* Latitude Final */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Latitude Final (GPS)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={formData.lat_final}
+                          onChange={(e) => setFormData({ ...formData, lat_final: e.target.value })}
+                          placeholder="Ex: -23.551520"
+                          className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+                        />
+                      </div>
+
+                      {/* Longitude Final */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Longitude Final (GPS)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={formData.lng_final}
+                          onChange={(e) => setFormData({ ...formData, lng_final: e.target.value })}
+                          placeholder="Ex: -46.634308"
+                          className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+                        />
+                      </div>
+                    </>
+                  )}
 
                   {/* Endereço Completo */}
                   <div className="space-y-1.5 md:col-span-2 lg:col-span-2">
@@ -1014,10 +1099,19 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                   </div>
                   <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
-                  {os.lat && os.lng && (
-                    <p className="text-zinc-500 text-xs font-mono">
-                      LAT: {os.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {os.lng.toFixed(6)}
-                    </p>
+                  {os.localizacoes.length > 0 && (
+                    <div className="space-y-1">
+                      {os.localizacoes.map((loc) => (
+                        <p key={loc.id || loc.tipo} className="text-zinc-500 text-xs font-mono">
+                          {os.localizacoes.length > 1 && (
+                            <span className="text-zinc-400 font-sans font-semibold mr-2">
+                              {LOCALIZACAO_LABELS[loc.tipo] || loc.tipo}:
+                            </span>
+                          )}
+                          LAT: {loc.lat.toFixed(6)} &nbsp;•&nbsp; LNG: {loc.lng.toFixed(6)}
+                        </p>
+                      ))}
+                    </div>
                   )}
                 </div>
 
@@ -1097,34 +1191,12 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                   )}
                 </div>
 
-                {/* Mapa Google Maps */}
-                {os.lat && os.lng && (
-                  <div data-html2canvas-ignore className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-amber-400" />
-                      <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Localização no Mapa</h3>
-                    </div>
-                    <div className="rounded-lg overflow-hidden border border-zinc-800">
-                      <iframe
-                        title="Localização da O.S."
-                        width="100%"
-                        height="260"
-                        style={{ border: 0 }}
-                        loading="lazy"
-                        src={`https://maps.google.com/maps?q=${os.lat},${os.lng}&z=15&output=embed`}
-                      />
-                    </div>
-                    <a
-                      href={`https://www.google.com/maps?q=${os.lat},${os.lng}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-semibold hover:underline"
-                    >
-                      <MapPin className="h-3 w-3" />
-                      Abrir no Google Maps Externo
-                    </a>
-                  </div>
-                )}
+                {/* Mapas Google Maps */}
+                <OSLocalizacoesMap
+                  localizacoes={os.localizacoes}
+                  accent="amber"
+                  externalLinkLabel="Abrir no Google Maps Externo"
+                />
               </div>
             </div>
           </div>

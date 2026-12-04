@@ -8,10 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
-import { MapPin, Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Building2 } from 'lucide-react'
-import 'leaflet/dist/leaflet.css'
-import { db, fileToBase64 } from '@/lib/offlineDB'
+import { Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Building2 } from 'lucide-react'
+import { db, fileToBase64, type LocalizacaoOffline } from '@/lib/offlineDB'
 import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
+import { GpsLocationPicker } from '@/components/mobile/GpsLocationPicker'
+import { createTecnicoOS, registerTecnicoOSFoto } from '@/app/(mobile)/tecnico/tecnico-actions'
 
 interface PhotoState {
   file: File | null
@@ -162,10 +163,6 @@ export default function NovaOS() {
   // Empresa ativa vinda do contexto global (selecionada no header)
   const { empresaAtiva } = useEmpresaAtiva()
 
-  // Map and Marker refs
-  const mapRef = React.useRef<any>(null)
-  const markerRef = React.useRef<any>(null)
-
   // Form Fields — empresaId agora é derivado do contexto, não de estado local
   const [ctoNumero, setCtoNumero] = useState('')
   // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16)
@@ -177,6 +174,8 @@ export default function NovaOS() {
   const [bairro, setBairro] = useState('')
   const [lat, setLat] = useState<number | null>(null)
   const [lng, setLng] = useState<number | null>(null)
+  const [latFinal, setLatFinal] = useState<number | null>(null)
+  const [lngFinal, setLngFinal] = useState<number | null>(null)
   const [metrosCabo, setMetrosCabo] = useState('')
   const [potencia, setPotencia] = useState('')
   const [corCapilar, setCorCapilar] = useState('')
@@ -206,7 +205,7 @@ export default function NovaOS() {
 
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
-  const [gpsLoading, setGpsLoading] = useState(false)
+  const [gpsAccuracyFinal, setGpsAccuracyFinal] = useState<number | null>(null)
 
   // Imagens obrigatórias
   const [fotoPoste, setFotoPoste] = useState<PhotoState>({ file: null, preview: null, uploading: false, url: null })
@@ -288,6 +287,8 @@ export default function NovaOS() {
         if (draft.bairro) setBairro(draft.bairro);
         if (draft.lat !== undefined) setLat(draft.lat);
         if (draft.lng !== undefined) setLng(draft.lng);
+        if (draft.latFinal !== undefined) setLatFinal(draft.latFinal);
+        if (draft.lngFinal !== undefined) setLngFinal(draft.lngFinal);
         if (draft.metrosCabo) setMetrosCabo(draft.metrosCabo);
         if (draft.potencia !== undefined) setPotencia(draft.potencia);
         if (draft.corCapilar !== undefined) setCorCapilar(draft.corCapilar);
@@ -308,7 +309,7 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file && !fotoAntes.file && !fotoDepois.file) {
+    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !latFinal && !lngFinal && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file && !fotoAntes.file && !fotoDepois.file) {
       return;
     }
 
@@ -320,6 +321,8 @@ export default function NovaOS() {
       bairro,
       lat,
       lng,
+      latFinal,
+      lngFinal,
       metrosCabo,
       potencia,
       corCapilar,
@@ -336,139 +339,11 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
+  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, latFinal, lngFinal, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
 
   // empresa_id vem do contexto EmpresaAtiva (selecionada no header pelo técnico).
   // O cache localStorage é mantido pelo próprio contexto — não precisa de useEffect aqui.
   const empresaId = empresaAtiva?.id ?? localStorage.getItem('cached_empresa_id') ?? ''
-
-  // Leaflet Map Initialization and Update
-  useEffect(() => {
-    if (typeof window === 'undefined' || lat === null || lng === null) return
-
-    // If map container doesn't exist yet, wait
-    const mapContainer = document.getElementById('map')
-    if (!mapContainer) return
-
-    // If map is already initialized, just update view and marker if position changed significantly
-    if (mapRef.current) {
-      const currentMarkerLatLng = markerRef.current?.getLatLng()
-      if (currentMarkerLatLng && (Math.abs(currentMarkerLatLng.lat - lat) > 0.00001 || Math.abs(currentMarkerLatLng.lng - lng) > 0.00001)) {
-        markerRef.current.setLatLng([lat, lng])
-        mapRef.current.setView([lat, lng], 16)
-      }
-      return
-    }
-
-    import('leaflet').then((L) => {
-      // Fix default marker icon issues in Leaflet with Next.js/Webpack
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      });
-
-      const map = L.map('map').setView([lat, lng], 16)
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-      }).addTo(map)
-
-      const marker = L.marker([lat, lng], { draggable: true }).addTo(map)
-
-      marker.on('dragend', () => {
-        const newLatLng = marker.getLatLng()
-        setLat(newLatLng.lat)
-        setLng(newLatLng.lng)
-        setGpsAccuracy(null) // Reset accuracy flag since it was manually adjusted
-      })
-
-      mapRef.current = map
-      markerRef.current = marker
-    })
-
-    return () => {
-      // Clean up map on unmount
-      if (mapRef.current) {
-        mapRef.current.remove()
-        mapRef.current = null
-        markerRef.current = null
-      }
-    }
-  }, [lat, lng])
-
-  // Geolocation API
-  function handleCaptureLocation() {
-    if (!navigator.geolocation) {
-      if (typeof window !== 'undefined' && window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-        alert('Erro: A geolocalização exige uma conexão segura (HTTPS). Por favor, acesse o site utilizando HTTPS ou verifique as configurações do seu servidor.')
-      } else {
-        alert('Seu navegador não suporta geolocalização.')
-      }
-      return
-    }
-
-    setGpsLoading(true)
-
-    const optionsHigh = {
-      enableHighAccuracy: true,
-      timeout: 12000,
-      maximumAge: 0,
-    }
-
-    const optionsLow = {
-      enableHighAccuracy: false,
-      timeout: 15000,
-      maximumAge: 0,
-    }
-
-    // Try first with high accuracy
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLat(position.coords.latitude)
-        setLng(position.coords.longitude)
-        setGpsAccuracy(position.coords.accuracy)
-        setGpsLoading(false)
-      },
-      (error) => {
-        console.warn('Falha ao obter localização com alta precisão. Tentando modo de baixa precisão...', error)
-
-        // If high accuracy fails (or times out/unavailable), try with enableHighAccuracy: false
-        if (error.code === error.TIMEOUT || error.code === error.POSITION_UNAVAILABLE) {
-          navigator.geolocation.getCurrentPosition(
-            (lowPos) => {
-              setLat(lowPos.coords.latitude)
-              setLng(lowPos.coords.longitude)
-              setGpsAccuracy(lowPos.coords.accuracy)
-              setGpsLoading(false)
-            },
-            (lowError) => {
-              handleGeoError(lowError)
-            },
-            optionsLow
-          )
-        } else {
-          handleGeoError(error)
-        }
-      },
-      optionsHigh
-    )
-  }
-
-  function handleGeoError(error: GeolocationPositionError) {
-    console.error('Erro na geolocalização:', error)
-    setGpsLoading(false)
-
-    if (error.code === error.PERMISSION_DENIED) {
-      alert('Permissão de GPS negada. Por favor, ative a permissão de localização para este site nas configurações do seu navegador ou dispositivo.')
-    } else if (error.code === error.POSITION_UNAVAILABLE) {
-      alert('Localização indisponível. Certifique-se de que o GPS/localização do seu celular ou computador está ativo.')
-    } else if (error.code === error.TIMEOUT) {
-      alert('Tempo esgotado ao obter localização. Tente novamente em um local mais aberto ou com melhor sinal de GPS.')
-    } else {
-      alert(`Erro ao capturar localização (${error.code}): ${error.message}. Por favor, tente novamente.`)
-    }
-  }
 
   // Compressão e preview da imagem
   async function handlePhotoChange(
@@ -531,12 +406,15 @@ export default function NovaOS() {
     setBairro('')
     setLat(null)
     setLng(null)
+    setLatFinal(null)
+    setLngFinal(null)
     setMetrosCabo('')
     setPotencia('')
     setCorCapilar('')
     setRegiao('')
     setObservations('')
     setGpsAccuracy(null)
+    setGpsAccuracyFinal(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
     setFotoAberta({ file: null, preview: null, uploading: false, url: null })
     setFotoFechada({ file: null, preview: null, uploading: false, url: null })
@@ -547,11 +425,6 @@ export default function NovaOS() {
     setFotoDepois({ file: null, preview: null, uploading: false, url: null })
     setErrorMsg(null)
     setSuccessMsg(null)
-    if (mapRef.current) {
-      mapRef.current.remove()
-      mapRef.current = null
-      markerRef.current = null
-    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -599,8 +472,17 @@ export default function NovaOS() {
       return
     }
 
-    if (!lat || !lng) {
-      setErrorMsg('É obrigatório capturar a geolocalização por GPS.')
+    if (lat == null || lng == null) {
+      setErrorMsg(
+        isRompimento
+          ? 'É obrigatório capturar a localização inicial do cabo por GPS.'
+          : 'É obrigatório capturar a geolocalização por GPS.'
+      )
+      return
+    }
+
+    if (isRompimento && (latFinal == null || lngFinal == null)) {
+      setErrorMsg('Para rompimento, é obrigatório capturar a localização final do cabo por GPS.')
       return
     }
 
@@ -661,6 +543,13 @@ export default function NovaOS() {
     setSubmitting(true)
 
     const finalCorCapilar = (corCapilar && corCapilar !== 'sem_cor' && corCapilar.toLowerCase() !== 'sem cor') ? corCapilar.trim() : null
+
+    const localizacoesToSave: LocalizacaoOffline[] = isRompimento
+      ? [
+          { tipo: 'cabo_inicial', lat: lat!, lng: lng!, precisao_gps: gpsAccuracy },
+          { tipo: 'cabo_final', lat: latFinal!, lng: lngFinal!, precisao_gps: gpsAccuracyFinal },
+        ]
+      : [{ tipo: 'principal', lat: lat!, lng: lng!, precisao_gps: gpsAccuracy }]
 
     // ── PATH OFFLINE ─────────────────────────────────────────────────────────
     if (!navigator.onLine) {
@@ -727,8 +616,6 @@ export default function NovaOS() {
             empresa_id: empresaId,
             endereco: endereco.trim(),
             bairro: bairro.trim(),
-            lat: lat!,
-            lng: lng!,
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
             potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
@@ -736,6 +623,7 @@ export default function NovaOS() {
             observacoes: observations || null,
             regiao: finalRegiao,
           },
+          localizacoes: localizacoesToSave,
           fotos: fotosOffline,
           created_at: now.toISOString(),
           status: 'pendente',
@@ -797,17 +685,13 @@ export default function NovaOS() {
         userId = localStorage.getItem('cached_tecnico_id')
       }
 
-      // Se nem o cache tem o id, força path offline
+      // Se nem o cache tem o id, força erro claro
       if (!userId) {
         setSubmitting(false)
-        // Redireciona para path offline (navigator.onLine pode estar errado)
         navigator.onLine
           ? (() => { throw new Error('Sessão expirada. Reconecte-se para enviar esta O.S.') })()
           : (() => { throw new Error('Usuário não identificado offline.') })()
       }
-
-      const user = { id: userId! }
-
 
       // 2. Gerar UUID e número sequencial da OS (apenas dígitos)
       // O os_numero usa os últimos 5 dígitos do timestamp para garantir unicidade.
@@ -816,43 +700,29 @@ export default function NovaOS() {
       const osNumeroAuto = String(Date.now()).slice(-5)
       const now = new Date()
 
-      // 3. Criar a Ordem de Serviço (status: concluida)
-      // Como o fluxo exige que a OS encerre imediatamente ao ser aberta, definimos o status
-      // diretamente como 'concluida' e populamos closed_at.
-      const insertPayload: Record<string, any> = {
-        id: osId,
-        tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
-        cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
-        os_numero: osNumeroAuto,
-        empresa_id: empresaId,
-        endereco: endereco.trim(),
-        bairro: bairro.trim(),
-        lat,
-        lng,
-        tecnico_id: user.id,
-        status: 'concluida',
-        closed_at: now.toISOString(),
-        metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
-        potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-        cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
-        observacoes: observations || null,
-        regiao: finalRegiao,
-      }
+      // 3. Criar a Ordem de Serviço + localizações no servidor (atômico com rollback)
+      const createRes = await createTecnicoOS({
+        os: {
+          id: osId,
+          tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
+          cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
+          os_numero: osNumeroAuto,
+          empresa_id: empresaId,
+          endereco: endereco.trim(),
+          bairro: bairro.trim(),
+          status: 'concluida',
+          closed_at: now.toISOString(),
+          metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
+          potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
+          cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
+          observacoes: observations || null,
+          regiao: finalRegiao,
+        },
+        localizacoes: localizacoesToSave,
+      })
 
-      let { error: osError } = await supabase
-        .from('ordens_servico')
-        .insert(insertPayload)
-
-      if (osError && (osError.message?.toLowerCase().includes('bairro') || osError.message?.includes('42703'))) {
-        console.warn('Coluna bairro não encontrada no Supabase, tentando insert sem ela:', osError.message)
-        const payloadSemBairro = { ...insertPayload }
-        delete payloadSemBairro.bairro
-        const retry = await supabase.from('ordens_servico').insert(payloadSemBairro)
-        osError = retry.error
-      }
-
-      if (osError) {
-        throw new Error(`Erro ao criar O.S.: ${osError.message}`)
+      if (!createRes.success) {
+        throw new Error(createRes.error || 'Erro ao criar O.S.')
       }
 
       // 4. Fazer uploads de fotos no Storage e salvar na tabela `os_fotos`
@@ -893,16 +763,14 @@ export default function NovaOS() {
           // Faz upload do binário para o bucket 'os-fotos' do Supabase Storage
           const url = await uploadPhotoToStorage(state.file!, osId, category)
 
-          // Registra o link público e a categoria correspondente no banco
-          const { error: dbError } = await supabase
-            .from('os_fotos')
-            .insert({
-              os_id: osId,
-              url_foto: url,
-              categoria: category,
-            })
-          if (dbError) {
-            fotoErrors.push(`Registro da foto ${category}: ${dbError.message}`)
+          // Registra o link público e a categoria correspondente no banco via Server Action
+          const fotoReg = await registerTecnicoOSFoto({
+            os_id: osId,
+            url_foto: url,
+            categoria: category,
+          })
+          if (!fotoReg.success) {
+            fotoErrors.push(`Registro da foto ${category}: ${fotoReg.error}`)
           }
         } catch (uploadErr: any) {
           console.warn(`Falha no upload da foto ${category}:`, uploadErr)
@@ -994,6 +862,11 @@ export default function NovaOS() {
                   setCtoSlots({ p1: '', p2: '', p3: '' })
                   setCeoSlots({ p1: '', p2: '' })
                   setRegiao('')
+                  if (val !== 'rompimento' && val !== 'Rompimento') {
+                    setLatFinal(null)
+                    setLngFinal(null)
+                    setGpsAccuracyFinal(null)
+                  }
                   if (val === 'abertura_ceo' || val === 'Abertura de CEO') {
                     setPotencia('')
                     setMetrosCabo('')
@@ -1197,77 +1070,51 @@ export default function NovaOS() {
             </div>
 
             {/* GPS Localização */}
-            <div className="pt-2 space-y-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-bold text-zinc-300">GPS Coordenadas *</Label>
-                {gpsAccuracy !== null && (
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${gpsAccuracy <= 30
-                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                    : 'bg-red-500/10 text-red-400 border border-red-500/20'
-                    }`}>
-                    Precisão: {gpsAccuracy.toFixed(1)}m
-                  </span>
-                )}
-              </div>
-
-              {gpsAccuracy !== null && gpsAccuracy > 30 && (
-                <div className="flex items-start gap-2 p-3 bg-red-950/20 border border-red-500/20 rounded-lg text-red-400 text-xs">
-                  <AlertTriangle className="h-4.5 w-4.5 shrink-0" />
-                  <span>Sinal de GPS fraco ({gpsAccuracy.toFixed(1)}m). Tente ir para um local mais aberto antes de salvar.</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <Input
-                  type="number"
-                  step="any"
-                  placeholder="Latitude"
-                  value={lat !== null ? lat : ''}
-                  onChange={(e) => setLat(e.target.value ? parseFloat(e.target.value) : null)}
-                  className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
+            {isRompimento ? (
+              <div className="space-y-4 border-t border-zinc-800/80 pt-2">
+                <GpsLocationPicker
+                  mapId="map-inicial"
+                  label="GPS Localização Inicial do Cabo *"
+                  buttonLabel="Capturar Localização Inicial"
+                  lat={lat}
+                  lng={lng}
+                  accuracy={gpsAccuracy}
+                  onChange={(newLat, newLng, newAcc) => {
+                    setLat(newLat)
+                    setLng(newLng)
+                    setGpsAccuracy(newAcc)
+                  }}
                 />
-                <Input
-                  type="number"
-                  step="any"
-                  placeholder="Longitude"
-                  value={lng !== null ? lng : ''}
-                  onChange={(e) => setLng(e.target.value ? parseFloat(e.target.value) : null)}
-                  className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
-                />
-              </div>
-
-              <Button
-                type="button"
-                onClick={handleCaptureLocation}
-                disabled={gpsLoading}
-                className="w-full h-11 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-zinc-750 font-bold text-sm rounded-xl active:scale-95"
-              >
-                {gpsLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Obtendo GPS...
-                  </>
-                ) : (
-                  <>
-                    <MapPin className="h-4.5 w-4.5 mr-2" />
-                    Capturar Minha Localização
-                  </>
-                )}
-              </Button>
-
-              {lat !== null && lng !== null && (
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex justify-between items-center text-xs text-zinc-400 font-semibold px-1">
-                    <span>Arraste o pin no mapa para ajustar</span>
-                    <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800/30 px-1.5 py-0.5 rounded font-bold">Ajustável</span>
-                  </div>
-                  <div
-                    id="map"
-                    className="h-48 w-full rounded-xl border border-zinc-800/80 overflow-hidden relative z-10"
+                <div className="border-t border-zinc-800/80 pt-2">
+                  <GpsLocationPicker
+                    mapId="map-final"
+                    label="GPS Localização Final do Cabo *"
+                    buttonLabel="Capturar Localização Final"
+                    lat={latFinal}
+                    lng={lngFinal}
+                    accuracy={gpsAccuracyFinal}
+                    onChange={(newLat, newLng, newAcc) => {
+                      setLatFinal(newLat)
+                      setLngFinal(newLng)
+                      setGpsAccuracyFinal(newAcc)
+                    }}
                   />
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <GpsLocationPicker
+                mapId="map-principal"
+                label="GPS Coordenadas *"
+                lat={lat}
+                lng={lng}
+                accuracy={gpsAccuracy}
+                onChange={(newLat, newLng, newAcc) => {
+                  setLat(newLat)
+                  setLng(newLng)
+                  setGpsAccuracy(newAcc)
+                }}
+              />
+            )}
 
             {/* Cabos Utilizados (Metros) - Oculto para CEO e Validação */}
             {!isCeo && !isValidacao && !isPadronizacao && (

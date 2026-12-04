@@ -2,6 +2,7 @@
 
 import { createClient as createBareClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
+import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -49,6 +50,7 @@ export interface TecnicoOSDetail {
     url_foto: string
     categoria: string
   }[]
+  localizacoes: OSLocalizacao[]
 }
 
 function getDbClient(supabaseServerClient: any) {
@@ -199,11 +201,24 @@ export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail 
     }
   }
 
-  // 3. Busca fotos cadastradas
-  const { data: fotosData } = await client
-    .from('os_fotos')
-    .select('id, url_foto, categoria')
-    .eq('os_id', osId)
+  // 3. Busca fotos e localizações cadastradas
+  const [{ data: fotosData }, { data: localizacoesData }] = await Promise.all([
+    client
+      .from('os_fotos')
+      .select('id, url_foto, categoria')
+      .eq('os_id', osId),
+    client
+      .from('os_localizacoes')
+      .select('id, tipo, lat, lng, precisao_gps')
+      .eq('os_id', osId),
+  ])
+
+  const localizacoes = normalizarLocalizacoes(
+    localizacoesData,
+    osData.lat != null ? Number(osData.lat) : null,
+    osData.lng != null ? Number(osData.lng) : null,
+    osData.tipo_servico
+  )
 
   return {
     id: osData.id,
@@ -212,8 +227,8 @@ export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail 
     os_numero: osData.os_numero || null,
     endereco: osData.endereco || '',
     bairro: osData.bairro || null,
-    lat: osData.lat != null ? Number(osData.lat) : null,
-    lng: osData.lng != null ? Number(osData.lng) : null,
+    lat: localizacoes[0]?.lat ?? (osData.lat != null ? Number(osData.lat) : null),
+    lng: localizacoes[0]?.lng ?? (osData.lng != null ? Number(osData.lng) : null),
     status: osData.status,
     metros_cabo_utilizados: osData.metros_cabo_utilizados != null ? Number(osData.metros_cabo_utilizados) : null,
     potencia: osData.potencia != null ? Number(osData.potencia) : null,
@@ -224,6 +239,7 @@ export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail 
     closed_at: osData.closed_at || null,
     empresa,
     fotos: fotosData || [],
+    localizacoes,
   }
 }
 
@@ -255,6 +271,129 @@ export async function updateTecnicoOS(
     .update(updateData)
     .eq('id', osId)
     .eq('tecnico_id', user.id)
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  return { success: true }
+}
+
+/**
+ * Cria uma Ordem de Serviço e suas localizações no servidor (atômico com rollback se falhar).
+ */
+export async function createTecnicoOS(payload: {
+  os: {
+    id: string
+    tipo_servico: string
+    cto_numero: string | null
+    os_numero: string
+    empresa_id: string
+    endereco: string
+    bairro?: string
+    status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
+    closed_at: string
+    metros_cabo_utilizados: number
+    potencia: number | null
+    cor_capilar_alimentacao: string | null
+    observacoes: string | null
+    regiao: string
+  }
+  localizacoes: {
+    tipo: 'principal' | 'cabo_inicial' | 'cabo_final'
+    lat: number
+    lng: number
+    precisao_gps?: number | null
+  }[]
+}): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) {
+    return { success: false, error: 'Sessão expirada. Reconecte-se para enviar esta O.S.' }
+  }
+
+  const client = getDbClient(supabase)
+
+  const insertPayload: Record<string, any> = {
+    ...payload.os,
+    tecnico_id: user.id,
+  }
+
+  let { error: osError } = await client
+    .from('ordens_servico')
+    .insert(insertPayload)
+
+  if (osError && (osError.message?.toLowerCase().includes('bairro') || osError.message?.includes('42703'))) {
+    console.warn('Coluna bairro não encontrada no Supabase, tentando insert sem ela:', osError.message)
+    const payloadSemBairro = { ...insertPayload }
+    delete payloadSemBairro.bairro
+    const retry = await client.from('ordens_servico').insert(payloadSemBairro)
+    osError = retry.error
+  }
+
+  if (osError) {
+    return { success: false, error: `Erro ao criar O.S.: ${osError.message}` }
+  }
+
+  if (payload.localizacoes.length > 0) {
+    const { error: locError } = await client
+      .from('os_localizacoes')
+      .insert(
+        payload.localizacoes.map((loc) => ({
+          os_id: payload.os.id,
+          tipo: loc.tipo,
+          lat: loc.lat,
+          lng: loc.lng,
+          precisao_gps: loc.precisao_gps ?? null,
+        }))
+      )
+
+    if (locError) {
+      // Rollback da O.S. recém-criada para não deixar registro órfão sem localização/fotos
+      await client.from('ordens_servico').delete().eq('id', payload.os.id)
+      return { success: false, error: `Erro ao salvar localizações da O.S.: ${locError.message}` }
+    }
+  }
+
+  return { success: true }
+}
+
+/**
+ * Registra uma foto enviada ao Storage na tabela `os_fotos`.
+ */
+export async function registerTecnicoOSFoto(payload: {
+  os_id: string
+  url_foto: string
+  categoria: string
+}): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) {
+    return { success: false, error: 'Usuário não autenticado' }
+  }
+
+  const client = getDbClient(supabase)
+
+  // Garante que a O.S. pertence ao técnico autenticado
+  const { data: osRow } = await client
+    .from('ordens_servico')
+    .select('id, tecnico_id')
+    .eq('id', payload.os_id)
+    .single()
+
+  if (!osRow || osRow.tecnico_id !== user.id) {
+    return { success: false, error: 'Permissão negada para anexar foto nesta O.S.' }
+  }
+
+  const { error } = await client
+    .from('os_fotos')
+    .insert({
+      os_id: payload.os_id,
+      url_foto: payload.url_foto,
+      categoria: payload.categoria,
+    })
 
   if (error) {
     return { success: false, error: error.message }
