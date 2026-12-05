@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useEffect } from 'react'
-import { LayoutDashboard, Users, ClipboardList, LogOut } from 'lucide-react'
+import { LayoutDashboard, Users, ClipboardList, LogOut, Settings2 } from 'lucide-react'
 // Função centralizada de limpeza de sessão (localStorage + IDB auth_cache)
 import { clearAuthData } from '@/lib/auth'
 
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', href: '/coordenador', icon: LayoutDashboard, exact: true },
   { label: 'Ordens de Serviço', href: '/coordenador/os', icon: ClipboardList, exact: false },
   { label: 'Técnicos', href: '/coordenador/tecnicos', icon: Users, exact: false },
+  { label: 'Padrões e Regiões', href: '/coordenador/padroes', icon: Settings2, exact: false },
 ]
 
 export default function CoordenadorClientLayout({
@@ -31,6 +32,7 @@ export default function CoordenadorClientLayout({
   function getPageTitle(): string {
     if (pathname.startsWith('/coordenador/os')) return 'Ordens de Serviço'
     if (pathname.startsWith('/coordenador/tecnicos')) return 'Técnicos'
+    if (pathname.startsWith('/coordenador/padroes')) return 'Padrões e Regiões'
     return 'Visão Geral'
   }
 

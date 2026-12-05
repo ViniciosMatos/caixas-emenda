@@ -33,25 +33,35 @@ export function EmpresaAtivaProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     async function initEmpresas() {
-      // 1. Restaurar seleção anterior do cache para exibição imediata
+      // 1. Restaurar lista cacheada completa (inclui regiões e padrões por empresa)
       const cachedId = localStorage.getItem('cached_empresa_id')
       const cachedNome = localStorage.getItem('cached_empresa_nome')
-      if (cachedId && cachedNome) {
-        setEmpresaAtivaState({ id: cachedId, nome: cachedNome })
-      }
+      let restoredFromList = false
 
-      // 2. Restaurar lista cacheada
       const cachedList = localStorage.getItem('cached_empresa_ids_list')
       if (cachedList) {
         try {
           const parsed: Empresa[] = JSON.parse(cachedList)
           if (Array.isArray(parsed) && parsed.length > 0) {
             setEmpresas(parsed)
-            if (!cachedId) {
-              setEmpresaAtiva(parsed[0])
-            }
+            const matched = (cachedId && parsed.find((e) => e.id === cachedId)) || parsed[0]
+            setEmpresaAtiva(matched)
+            restoredFromList = true
           }
         } catch {}
+      }
+
+      if (!restoredFromList && cachedId && cachedNome) {
+        setEmpresaAtivaState({
+          id: cachedId,
+          nome: cachedNome,
+          cto_padrao_ativo: false,
+          ceo_padrao_ativo: false,
+          ceo_sufixo: '-CD-1x16',
+          cto_template: null,
+          ceo_template: null,
+          regioes: [],
+        })
       }
 
       // 3. Se estiver online, buscar lista atualizada do servidor

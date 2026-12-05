@@ -21,7 +21,24 @@ CREATE TABLE empresas (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nome TEXT NOT NULL,
   ativa BOOLEAN NOT NULL DEFAULT true,
+  cto_padrao_ativo BOOLEAN NOT NULL DEFAULT false,
+  ceo_padrao_ativo BOOLEAN NOT NULL DEFAULT false,
+  ceo_sufixo TEXT NOT NULL DEFAULT '-CD-1x16',
+  cto_template TEXT,
+  ceo_template TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Tabela de regiões atendidas por cada empresa (isolada via RLS)
+CREATE TABLE empresa_regioes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  sigla_ceo TEXT,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  ativa BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (empresa_id, nome)
 );
 
 -- Tabela de perfis (extensão do auth.users do Supabase)
@@ -94,7 +111,8 @@ CREATE TABLE os_fotos (
 -- 3. ÍNDICES
 -- ============================================
 
-CREATE INDEX idx_profiles_empresa_id ON profiles(empresa_id);
+CREATE INDEX idx_empresa_regioes_empresa_id ON empresa_regioes(empresa_id);
+CREATE INDEX idx_profiles_empresa_id        ON profiles(empresa_id);
 CREATE INDEX idx_profiles_role       ON profiles(role);
 CREATE INDEX idx_te_tecnico_id       ON tecnico_empresas(tecnico_id);
 CREATE INDEX idx_te_empresa_id       ON tecnico_empresas(empresa_id);
@@ -219,6 +237,7 @@ CREATE OR REPLACE TRIGGER profiles_updated_at
 -- ============================================
 
 ALTER TABLE empresas         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE empresa_regioes  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tecnico_empresas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ordens_servico   ENABLE ROW LEVEL SECURITY;
@@ -242,6 +261,49 @@ CREATE POLICY "Admins gerenciam empresas"
   TO authenticated
   USING (public.get_my_role() = 'admin')
   WITH CHECK (public.get_my_role() = 'admin');
+
+-- ----------------------------------------
+-- POLÍTICAS: empresa_regioes
+-- ----------------------------------------
+
+CREATE POLICY "Usuarios veem regioes de suas empresas"
+  ON empresa_regioes FOR SELECT
+  TO authenticated
+  USING (
+    public.get_my_role()::TEXT = 'admin'
+    OR empresa_id = ANY(public.get_my_empresa_ids())
+    OR empresa_id = public.get_my_empresa_id()
+  );
+
+CREATE POLICY "Admins gerenciam regioes"
+  ON empresa_regioes FOR ALL
+  TO authenticated
+  USING (public.get_my_role()::TEXT = 'admin')
+  WITH CHECK (public.get_my_role()::TEXT = 'admin');
+
+CREATE POLICY "Coordenadores gerenciam regioes da empresa"
+  ON empresa_regioes FOR ALL
+  TO authenticated
+  USING (
+    public.get_my_role()::TEXT = 'coordenador'
+    AND empresa_id = public.get_my_empresa_id()
+  )
+  WITH CHECK (
+    public.get_my_role()::TEXT = 'coordenador'
+    AND empresa_id = public.get_my_empresa_id()
+  );
+
+CREATE POLICY "Coordenadores atualizam propria empresa"
+  ON empresas FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role()::TEXT = 'coordenador'
+    AND id = public.get_my_empresa_id()
+  )
+  WITH CHECK (
+    public.get_my_role()::TEXT = 'coordenador'
+    AND id = public.get_my_empresa_id()
+  );
 
 -- ----------------------------------------
 -- POLÍTICAS: profiles

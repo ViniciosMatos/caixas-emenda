@@ -7,9 +7,22 @@ import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
+export interface EmpresaRegiao {
+  id: string
+  nome: string
+  sigla_ceo: string | null
+  ordem: number
+}
+
 export interface EmpresaVinculada {
   id: string
   nome: string
+  cto_padrao_ativo: boolean
+  ceo_padrao_ativo: boolean
+  ceo_sufixo: string
+  cto_template: string | null
+  ceo_template: string | null
+  regioes: EmpresaRegiao[]
 }
 
 export interface TecnicoOSItem {
@@ -113,10 +126,10 @@ export async function getMinhasEmpresas(): Promise<EmpresaVinculada[]> {
 
   if (empresaIds.length === 0) return []
 
-  // 3. Busca nome e dados das empresas
+  // 3. Busca nome, configurações e regiões das empresas vinculadas (isolado por empresaIds)
   const { data: empresas, error: empresasError } = await client
     .from('empresas')
-    .select('id, nome')
+    .select('*')
     .in('id', empresaIds)
     .order('nome', { ascending: true })
 
@@ -125,9 +138,39 @@ export async function getMinhasEmpresas(): Promise<EmpresaVinculada[]> {
     return []
   }
 
+  const { data: regioesData, error: regioesError } = await client
+    .from('empresa_regioes')
+    .select('id, empresa_id, nome, sigla_ceo, ordem')
+    .in('empresa_id', empresaIds)
+    .eq('ativa', true)
+    .order('ordem', { ascending: true })
+    .order('nome', { ascending: true })
+
+  if (regioesError) {
+    console.warn('Aviso ao consultar empresa_regioes:', regioesError.message)
+  }
+
+  const regioesPorEmpresa = new Map<string, EmpresaRegiao[]>()
+  ;(regioesData || []).forEach((r: any) => {
+    const lista = regioesPorEmpresa.get(r.empresa_id) || []
+    lista.push({
+      id: r.id,
+      nome: r.nome,
+      sigla_ceo: r.sigla_ceo || null,
+      ordem: Number(r.ordem ?? 0),
+    })
+    regioesPorEmpresa.set(r.empresa_id, lista)
+  })
+
   return (empresas || []).map((e: any) => ({
     id: e.id,
     nome: e.nome,
+    cto_padrao_ativo: Boolean(e.cto_padrao_ativo),
+    ceo_padrao_ativo: Boolean(e.ceo_padrao_ativo),
+    ceo_sufixo: e.ceo_sufixo || '-CD-1x16',
+    cto_template: e.cto_template ?? (e.cto_padrao_ativo ? '{N}-{N}-CTO-{N}' : null),
+    ceo_template: e.ceo_template ?? (e.ceo_padrao_ativo ? `{SIGLA}-{N}-{N}${e.ceo_sufixo || '-CD-1x16'}` : null),
+    regioes: regioesPorEmpresa.get(e.id) || [],
   }))
 }
 
@@ -324,7 +367,12 @@ export async function createTecnicoOS(payload: {
     .from('ordens_servico')
     .insert(insertPayload)
 
-  if (osError && (osError.message?.toLowerCase().includes('bairro') || osError.message?.includes('42703'))) {
+  if (
+    osError &&
+    (osError.code === '42703' ||
+      osError.code === 'PGRST204' ||
+      osError.message?.toLowerCase().includes('bairro'))
+  ) {
     console.warn('Coluna bairro não encontrada no Supabase, tentando insert sem ela:', osError.message)
     const payloadSemBairro = { ...insertPayload }
     delete payloadSemBairro.bairro

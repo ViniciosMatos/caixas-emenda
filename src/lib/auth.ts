@@ -10,6 +10,8 @@ import { db } from './offlineDB'
 const LOCAL_STORAGE_AUTH_KEYS = [
   'cached_tecnico_id',
   'cached_empresa_id',
+  'cached_empresa_nome',
+  'cached_empresa_ids_list',
   'cached_nome',
   'cached_role',
 ]

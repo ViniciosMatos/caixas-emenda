@@ -12,7 +12,16 @@ import { Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Build
 import { db, fileToBase64, type LocalizacaoOffline } from '@/lib/offlineDB'
 import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
 import { GpsLocationPicker } from '@/components/mobile/GpsLocationPicker'
-import { createTecnicoOS, registerTecnicoOSFoto } from '@/app/(mobile)/tecnico/tecnico-actions'
+import { createTecnicoOS, registerTecnicoOSFoto, type EmpresaRegiao } from '@/app/(mobile)/tecnico/tecnico-actions'
+import {
+  buildValueFromTemplate,
+  formatTemplateExample,
+  parseTemplateTokens,
+  parseValueWithTemplate,
+  resolveEffectiveTemplate,
+  templateUsesSigla,
+  validateTemplateInputs,
+} from '@/lib/padraoCaixa'
 
 interface PhotoState {
   file: File | null
@@ -163,12 +172,24 @@ export default function NovaOS() {
   // Empresa ativa vinda do contexto global (selecionada no header)
   const { empresaAtiva } = useEmpresaAtiva()
 
+  // Configurações isoladas da empresa ativa
+  const ctoTemplate = resolveEffectiveTemplate(
+    empresaAtiva?.cto_template,
+    empresaAtiva?.cto_padrao_ativo,
+    '{N}-{N}-CTO-{N}'
+  )
+  const ceoTemplate = resolveEffectiveTemplate(
+    empresaAtiva?.ceo_template,
+    empresaAtiva?.ceo_padrao_ativo,
+    `{SIGLA}-{N}-{N}${empresaAtiva?.ceo_sufixo || '-CD-1x16'}`
+  )
+  const regioesDisponiveis = empresaAtiva?.regioes ?? []
+  const regioesCeo = regioesDisponiveis.filter((r) => Boolean(r.sigla_ceo))
+
   // Form Fields — empresaId agora é derivado do contexto, não de estado local
   const [ctoNumero, setCtoNumero] = useState('')
-  // Slots numéricos para CTO (0-0-CTO-0) e CEO (RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16)
-  const [ctoSlots, setCtoSlots] = useState({ p1: '', p2: '', p3: '' })
-  const [ceoSlots, setCeoSlots] = useState({ p1: '', p2: '' })
-  const [localCeo, setLocalCeo] = useState<'rondinha' | 'arroio_do_sal'>('rondinha')
+  const [slotNums, setSlotNums] = useState<string[]>([])
+  const [selectedCeoRegiaoId, setSelectedCeoRegiaoId] = useState<string>('')
 
   const [endereco, setEndereco] = useState('')
   const [bairro, setBairro] = useState('')
@@ -180,7 +201,7 @@ export default function NovaOS() {
   const [potencia, setPotencia] = useState('')
   const [corCapilar, setCorCapilar] = useState('')
   const [observations, setObservations] = useState('')
-  const [regiao, setRegiao] = useState<'Arroio do Sal' | 'Rondinha' | ''>('')
+  const [regiao, setRegiao] = useState<string>('')
   const TIPO_SERVICO_DB_MAP: Record<string, string> = {
     'Abertura de CTO': 'abertura_cto',
     'abertura_cto': 'abertura_cto',
@@ -203,6 +224,16 @@ export default function NovaOS() {
   const isCto = tipoServico === 'Abertura de CTO' || tipoServico === 'abertura_cto'
   const isPadronizacao = tipoServico === 'Padronização de Caixa' || tipoServico === 'padronizacao_caixa'
 
+  const activeTemplate = isCeo ? ceoTemplate : ctoTemplate
+  const activeUsesSigla = templateUsesSigla(activeTemplate)
+  const usaBotaoRegiaoCeo = isCeo && Boolean(ceoTemplate) && templateUsesSigla(ceoTemplate) && regioesCeo.length > 0
+  const selectedCeoRegiao = regioesCeo.find((r) => r.id === selectedCeoRegiaoId) || regioesCeo[0] || null
+  const regiaoSelecionadaObj = regioesDisponiveis.find((r) => r.nome === regiao) || null
+  const activeSigla = usaBotaoRegiaoCeo
+    ? (selectedCeoRegiao?.sigla_ceo || '')
+    : (regiaoSelecionadaObj?.sigla_ceo || selectedCeoRegiao?.sigla_ceo || '')
+  const prevEmpresaIdRef = React.useRef<string>('')
+
   // GPS Accuracy
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
   const [gpsAccuracyFinal, setGpsAccuracyFinal] = useState<number | null>(null)
@@ -224,63 +255,74 @@ export default function NovaOS() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
-  function updateCtoSlot(slot: 'p1' | 'p2' | 'p3', rawVal: string) {
-    const val = rawVal.replace(/\D/g, '')
-    const newSlots = { ...ctoSlots, [slot]: val }
-    setCtoSlots(newSlots)
-    if (newSlots.p1 && newSlots.p2 && newSlots.p3) {
-      setCtoNumero(`${newSlots.p1}-${newSlots.p2}-CTO-${newSlots.p3}`)
-    } else if (newSlots.p1 || newSlots.p2 || newSlots.p3) {
-      setCtoNumero(`${newSlots.p1}-${newSlots.p2}-CTO-${newSlots.p3}`)
-    } else {
-      setCtoNumero('')
+  function handleSelectCeoRegiao(reg: EmpresaRegiao) {
+    setSelectedCeoRegiaoId(reg.id)
+    if (activeTemplate) {
+      setCtoNumero(buildValueFromTemplate(activeTemplate, slotNums, reg.sigla_ceo || ''))
     }
   }
 
-  function handleLocalCeoChange(newLocal: 'rondinha' | 'arroio_do_sal') {
-    setLocalCeo(newLocal)
-    const prefix = newLocal === 'arroio_do_sal' ? 'AKS' : 'RD'
-    if (ceoSlots.p1 || ceoSlots.p2) {
-      setCtoNumero(`${prefix}-${ceoSlots.p1}-${ceoSlots.p2}-CD-1x16`)
-    } else {
-      setCtoNumero('')
+  function updateTemplateSlot(index: number, rawVal: string) {
+    const val = rawVal.replace(/\D/g, '')
+    const nextNums = [...slotNums]
+    nextNums[index] = val
+    setSlotNums(nextNums)
+    if (activeTemplate) {
+      setCtoNumero(buildValueFromTemplate(activeTemplate, nextNums, activeSigla))
     }
   }
 
-  function updateCeoSlot(slot: 'p1' | 'p2', rawVal: string) {
-    const val = rawVal.replace(/\D/g, '')
-    const newSlots = { ...ceoSlots, [slot]: val }
-    setCeoSlots(newSlots)
-    const prefix = localCeo === 'arroio_do_sal' ? 'AKS' : 'RD'
-    if (newSlots.p1 || newSlots.p2) {
-      setCtoNumero(`${prefix}-${newSlots.p1}-${newSlots.p2}-CD-1x16`)
-    } else {
+  // Limpa campos dependentes de empresa ao alternar entre provedores
+  useEffect(() => {
+    const currentId = empresaAtiva?.id || ''
+    if (!currentId) return
+    if (prevEmpresaIdRef.current && prevEmpresaIdRef.current !== currentId) {
+      setRegiao('')
       setCtoNumero('')
+      setSlotNums([])
+      setSelectedCeoRegiaoId(regioesCeo[0]?.id || '')
+    } else if (!selectedCeoRegiaoId && regioesCeo.length > 0) {
+      setSelectedCeoRegiaoId(regioesCeo[0].id)
     }
-  }
+    prevEmpresaIdRef.current = currentId
+  }, [empresaAtiva?.id, regioesCeo, selectedCeoRegiaoId])
+
+  // empresa_id vem do contexto EmpresaAtiva (selecionada no header pelo técnico).
+  // O cache localStorage é mantido pelo próprio contexto — não precisa de useEffect aqui.
+  const empresaId = empresaAtiva?.id ?? (typeof window !== 'undefined' ? localStorage.getItem('cached_empresa_id') : null) ?? ''
 
   // Load draft from IndexedDB on mount
   useEffect(() => {
     async function restoreDraft() {
       const draft = await getDraft('current_draft');
       if (draft) {
-        if (draft.tipoServico) {
-          setTipoServico(TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
+        if (draft.empresaId && empresaId && draft.empresaId !== empresaId) {
+          return;
         }
-        if (draft.localCeo) {
-          setLocalCeo(draft.localCeo)
+        const restoredTipo = draft.tipoServico
+          ? (TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
+          : tipoServico
+        if (draft.tipoServico) {
+          setTipoServico(restoredTipo)
+        }
+        if (draft.selectedCeoRegiaoId) {
+          setSelectedCeoRegiaoId(draft.selectedCeoRegiaoId)
+        }
+        if (Array.isArray(draft.slotNums)) {
+          setSlotNums(draft.slotNums)
         }
         if (draft.ctoNumero) {
           setCtoNumero(draft.ctoNumero);
-          const ctoM = draft.ctoNumero.match(/^(\d+)-(\d+)-CTO-(\d+)$/i);
-          if (ctoM) {
-            setCtoSlots({ p1: ctoM[1], p2: ctoM[2], p3: ctoM[3] });
-          }
-          const ceoM = draft.ctoNumero.match(/^(RD|AKS)-(\d+)-(\d+)-CD-1x16$/i);
-          if (ceoM) {
-            const prefix = ceoM[1].toUpperCase();
-            setLocalCeo(prefix === 'AKS' ? 'arroio_do_sal' : 'rondinha');
-            setCeoSlots({ p1: ceoM[2], p2: ceoM[3] });
+          const tpl = restoredTipo === 'abertura_ceo' ? ceoTemplate : ctoTemplate
+          if (!Array.isArray(draft.slotNums) && tpl) {
+            const parsed = parseValueWithTemplate(tpl, draft.ctoNumero)
+            if (parsed) {
+              setSlotNums(parsed.nums)
+              if (parsed.sigla) {
+                const matchedReg = regioesCeo.find((r) => r.sigla_ceo?.toUpperCase() === parsed.sigla?.toUpperCase())
+                if (matchedReg) setSelectedCeoRegiaoId(matchedReg.id)
+              }
+            }
           }
         }
         if (draft.endereco) setEndereco(draft.endereco);
@@ -305,6 +347,7 @@ export default function NovaOS() {
       }
     }
     restoreDraft();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Auto-save draft to IndexedDB when fields change
@@ -314,8 +357,10 @@ export default function NovaOS() {
     }
 
     const draftData = {
+      empresaId,
       tipoServico,
-      localCeo,
+      selectedCeoRegiaoId,
+      slotNums,
       ctoNumero,
       endereco,
       bairro,
@@ -339,11 +384,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [tipoServico, localCeo, ctoNumero, endereco, bairro, lat, lng, latFinal, lngFinal, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
-
-  // empresa_id vem do contexto EmpresaAtiva (selecionada no header pelo técnico).
-  // O cache localStorage é mantido pelo próprio contexto — não precisa de useEffect aqui.
-  const empresaId = empresaAtiva?.id ?? localStorage.getItem('cached_empresa_id') ?? ''
+  }, [empresaId, tipoServico, selectedCeoRegiaoId, slotNums, ctoNumero, endereco, bairro, lat, lng, latFinal, lngFinal, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
 
   // Compressão e preview da imagem
   async function handlePhotoChange(
@@ -398,10 +439,9 @@ export default function NovaOS() {
 
   function resetForm() {
     setTipoServico('abertura_cto')
-    setLocalCeo('rondinha')
+    setSelectedCeoRegiaoId(regioesCeo[0]?.id || '')
     setCtoNumero('')
-    setCtoSlots({ p1: '', p2: '', p3: '' })
-    setCeoSlots({ p1: '', p2: '' })
+    setSlotNums([])
     setEndereco('')
     setBairro('')
     setLat(null)
@@ -434,26 +474,31 @@ export default function NovaOS() {
 
     // CTO/CEO obrigatória apenas para abertura e validação
     let finalCtoNumero = ctoNumero.trim()
-    const ceoPrefix = localCeo === 'arroio_do_sal' ? 'AKS' : 'RD'
     if (!isRompimento && !isPadronizacao) {
-      if (isCeo) {
-        if (!ceoSlots.p1.trim() || !ceoSlots.p2.trim()) {
-          setErrorMsg(`Preencha os números da CEO no padrão ${ceoPrefix}-0-0-CD-1x16.`)
+      if (activeTemplate) {
+        if (activeUsesSigla && !activeSigla) {
+          setErrorMsg('Selecione uma região com sigla configurada para montar o código.')
           return
         }
-        finalCtoNumero = `${ceoPrefix}-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
-      } else {
-        if (!ctoSlots.p1.trim() || !ctoSlots.p2.trim() || !ctoSlots.p3.trim()) {
-          setErrorMsg('Preencha todos os números da CTO no padrão 0-0-CTO-0.')
+        const check = validateTemplateInputs(activeTemplate, slotNums, activeSigla)
+        if (!check.valid) {
+          setErrorMsg(
+            `Preencha todos os números no padrão ${formatTemplateExample(activeTemplate, activeSigla || 'SIGLA')}.`
+          )
           return
         }
-        finalCtoNumero = `${ctoSlots.p1.trim()}-${ctoSlots.p2.trim()}-CTO-${ctoSlots.p3.trim()}`
+        finalCtoNumero = check.value
+      } else if (!finalCtoNumero) {
+        setErrorMsg(
+          isCeo
+            ? 'Informe o número ou identificação da CEO (obrigatório).'
+            : 'Informe o número ou identificação da CTO (obrigatório).'
+        )
+        return
       }
-    } else {
-      if (isCeo && ceoSlots.p1 && ceoSlots.p2) {
-        finalCtoNumero = `${ceoPrefix}-${ceoSlots.p1.trim()}-${ceoSlots.p2.trim()}-CD-1x16`
-      } else if (!isCeo && ctoSlots.p1 && ctoSlots.p2 && ctoSlots.p3) {
-        finalCtoNumero = `${ctoSlots.p1.trim()}-${ctoSlots.p2.trim()}-CTO-${ctoSlots.p3.trim()}`
+    } else if (isRompimento && activeTemplate) {
+      if (slotNums.some((v) => v.trim().length > 0)) {
+        finalCtoNumero = buildValueFromTemplate(activeTemplate, slotNums, activeSigla)
       }
     }
 
@@ -531,14 +576,14 @@ export default function NovaOS() {
       }
     }
 
-    if (!isCeo && !regiao) {
+    if (!usaBotaoRegiaoCeo && !regiao.trim()) {
       setErrorMsg('Selecione a região de instalação (obrigatório).')
       return
     }
 
-    const finalRegiao = isCeo
-      ? (localCeo === 'arroio_do_sal' ? 'Arroio do Sal' : 'Rondinha')
-      : regiao
+    const finalRegiao = usaBotaoRegiaoCeo
+      ? (selectedCeoRegiao?.nome || '')
+      : regiao.trim()
 
     setSubmitting(true)
 
@@ -859,8 +904,7 @@ export default function NovaOS() {
                   const val = e.target.value
                   setTipoServico(val)
                   setCtoNumero('')
-                  setCtoSlots({ p1: '', p2: '', p3: '' })
-                  setCeoSlots({ p1: '', p2: '' })
+                  setSlotNums([])
                   setRegiao('')
                   if (val !== 'rompimento' && val !== 'Rompimento') {
                     setLatFinal(null)
@@ -876,8 +920,7 @@ export default function NovaOS() {
                     setMetrosCabo('')
                   } else if (val === 'padronizacao_caixa' || val === 'Padronização de Caixa') {
                     setCtoNumero('')
-                    setCtoSlots({ p1: '', p2: '', p3: '' })
-                    setCeoSlots({ p1: '', p2: '' })
+                    setSlotNums([])
                     setPotencia('')
                     setMetrosCabo('')
                     setCorCapilar('')
@@ -899,142 +942,144 @@ export default function NovaOS() {
 
             {/* Número da CTO/CEO com fixos à mostra */}
 
-            {/* Região - Oculto para CEO (definido automaticamente por prefixo AKS/RD) */}
-            {!isCeo && (
+            {/* Região - Oculta apenas quando CEO padronizada usa botões de região+sigla */}
+            {!usaBotaoRegiaoCeo && (
               <div className="space-y-2">
                 <Label htmlFor="regiao" className="text-sm font-bold text-zinc-300">
                   Selecione a região *
                 </Label>
-                <select
-                  id="regiao"
-                  value={regiao}
-                  onChange={(e) => setRegiao(e.target.value as 'Arroio do Sal' | 'Rondinha' | '')}
-                  className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                >
-                  <option value="">Selecione a região...</option>
-                  <option value="Arroio do Sal">Arroio do Sal</option>
-                  <option value="Rondinha">Rondinha</option>
-                </select>
+                {regioesDisponiveis.length > 0 ? (
+                  <select
+                    id="regiao"
+                    value={regiao}
+                    onChange={(e) => {
+                      const nextRegiao = e.target.value
+                      setRegiao(nextRegiao)
+                      if (activeTemplate && activeUsesSigla) {
+                        const regObj = regioesDisponiveis.find((r) => r.nome === nextRegiao)
+                        setCtoNumero(buildValueFromTemplate(activeTemplate, slotNums, regObj?.sigla_ceo || ''))
+                      }
+                    }}
+                    className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  >
+                    <option value="">Selecione a região...</option>
+                    {regioesDisponiveis.map((r) => (
+                      <option key={r.id} value={r.nome}>
+                        {r.nome}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id="regiao"
+                    value={regiao}
+                    onChange={(e) => setRegiao(e.target.value)}
+                    placeholder="Digite a região"
+                    className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium text-sm"
+                  />
+                )}
               </div>
             )}
 
             {!isPadronizacao && (<div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label className="text-sm font-bold text-zinc-300">
-                  {isCeo ? 'Número da CEO' : 'Número da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
+                  {isCeo ? 'Número / Nome da CEO' : 'Número / Nome da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
                 </Label>
-                <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md">
-                  Padrão: {isCeo ? (localCeo === 'arroio_do_sal' ? 'AKS-0-0-CD-1x16' : 'RD-0-0-CD-1x16') : '0-0-CTO-0'}
-                </span>
+                {activeTemplate && (
+                  <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md">
+                    Padrão: {formatTemplateExample(activeTemplate, activeSigla || 'SIGLA')}
+                  </span>
+                )}
               </div>
 
-              {/* Botões de Seleção do Local da CEO */}
-              {isCeo && (
+              {/* Botões dinâmicos de região+sigla quando CEO padronizada usa {SIGLA} */}
+              {usaBotaoRegiaoCeo && (
                 <div className="space-y-1.5 pb-1">
                   <Label className="text-xs font-semibold text-zinc-400">
                     Local da CEO *
                   </Label>
                   <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => handleLocalCeoChange('rondinha')}
-                      className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                        localCeo === 'rondinha'
-                          ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
-                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
-                      }`}
-                    >
-                      <span>Rondinha (RD)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleLocalCeoChange('arroio_do_sal')}
-                      className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                        localCeo === 'arroio_do_sal'
-                          ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
-                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
-                      }`}
-                    >
-                      <span>Arroio do Sal (AKS)</span>
-                    </button>
+                    {regioesCeo.map((regItem) => {
+                      const active = selectedCeoRegiao?.id === regItem.id
+                      return (
+                        <button
+                          key={regItem.id}
+                          type="button"
+                          onClick={() => handleSelectCeoRegiao(regItem)}
+                          className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 px-2 ${
+                            active
+                              ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
+                              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
+                          }`}
+                        >
+                          <span className="truncate">{regItem.nome} ({regItem.sigla_ceo})</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               )}
 
-              {isCeo ? (
-                /* CEO: RD-0-0-CD-1x16 ou AKS-0-0-CD-1x16 com fixos à mostra */
-                <div className="flex items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
-                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
-                    {localCeo === 'arroio_do_sal' ? 'AKS-' : 'RD-'}
-                  </span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    value={ceoSlots.p1}
-                    onChange={(e) => updateCeoSlot('p1', e.target.value)}
-                    className="flex-1 min-w-[50px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
-                  />
-                  <span className="text-zinc-500 font-mono font-black text-base select-none shrink-0">
-                    -
-                  </span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    value={ceoSlots.p2}
-                    onChange={(e) => updateCeoSlot('p2', e.target.value)}
-                    className="flex-1 min-w-[50px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
-                  />
-                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-xs sm:text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
-                    -CD-1x16
-                  </span>
+              {activeTemplate ? (
+                <div className="flex flex-wrap items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
+                  {parseTemplateTokens(activeTemplate).map((tok, tokIdx) => {
+                    if (tok.type === 'sigla') {
+                      return (
+                        <span
+                          key={`sigla-${tokIdx}`}
+                          className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner"
+                        >
+                          {activeSigla || 'SIGLA'}
+                        </span>
+                      )
+                    }
+                    if (tok.type === 'text') {
+                      const isSep = tok.value === '-' || tok.value === '/' || tok.value === '_'
+                      return isSep ? (
+                        <span
+                          key={`txt-${tokIdx}`}
+                          className="text-zinc-500 font-mono font-black text-base select-none shrink-0"
+                        >
+                          {tok.value}
+                        </span>
+                      ) : (
+                        <span
+                          key={`txt-${tokIdx}`}
+                          className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-xs sm:text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner"
+                        >
+                          {tok.value}
+                        </span>
+                      )
+                    }
+                    return (
+                      <Input
+                        key={`num-${tok.index}`}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="0"
+                        value={slotNums[tok.index] || ''}
+                        onChange={(e) => updateTemplateSlot(tok.index, e.target.value)}
+                        className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
+                      />
+                    )
+                  })}
                 </div>
               ) : (
-                /* CTO: 0-0-CTO-0 com fixos à mostra */
-                <div className="flex items-center gap-1.5 p-2 bg-zinc-950 border border-zinc-800 rounded-xl">
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    value={ctoSlots.p1}
-                    onChange={(e) => updateCtoSlot('p1', e.target.value)}
-                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
-                  />
-                  <span className="text-zinc-500 font-mono font-black text-base select-none shrink-0">
-                    -
-                  </span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    value={ctoSlots.p2}
-                    onChange={(e) => updateCtoSlot('p2', e.target.value)}
-                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
-                  />
-                  <span className="bg-zinc-900 border border-zinc-750 text-cyan-400 font-mono font-black text-xs sm:text-sm px-2.5 py-2.5 rounded-lg select-none shrink-0 shadow-inner">
-                    -CTO-
-                  </span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    value={ctoSlots.p3}
-                    onChange={(e) => updateCtoSlot('p3', e.target.value)}
-                    className="flex-1 min-w-[45px] h-11 text-center bg-zinc-900 border-zinc-750 text-cyan-300 placeholder:text-zinc-650 font-mono font-black text-lg focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg p-0"
-                  />
-                </div>
+                <Input
+                  type="text"
+                  value={ctoNumero}
+                  onChange={(e) => setCtoNumero(e.target.value)}
+                  placeholder={isCeo ? 'Digite a identificação da CEO' : 'Digite a identificação da CTO'}
+                  className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium text-sm"
+                />
               )}
 
               <p className="text-[11px] text-zinc-500">
-                {isCeo
-                  ? `Digite apenas números nos campos "0". Fixos "${localCeo === 'arroio_do_sal' ? 'AKS-' : 'RD-'}" e "-CD-1x16" são automáticos.`
-                  : 'Digite apenas números nos campos "0". Fixos traços e "-CTO-" são automáticos.'}
+                {activeTemplate
+                  ? 'Digite apenas números nos campos "0". As partes fixas e sigla são preenchidas automaticamente.'
+                  : `Digite livremente o código ou nome da ${isCeo ? 'CEO' : 'CTO'} para este provedor.`}
               </p>
             </div>)}
 

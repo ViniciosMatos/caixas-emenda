@@ -2,9 +2,11 @@
 
 import React, { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, Plus, Search, Power, Loader2, X, Users, Wrench } from 'lucide-react'
+import { Building2, Plus, Search, Power, Loader2, X, Users, Wrench, Settings2, MapPin } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { createEmpresa, toggleEmpresaStatus } from '../admin-actions'
+import { EmpresaPadroesEditor } from '@/components/desktop/EmpresaPadroesEditor'
+import { formatTemplateExample } from '@/lib/padraoCaixa'
+import { createEmpresa, toggleEmpresaStatus, saveEmpresaPadroes } from '../admin-actions'
 import type { EmpresaItem } from './page'
 
 interface Props {
@@ -19,8 +21,13 @@ export default function EmpresasClient({ empresas }: Props) {
   // Modal de criação
   const [createOpen, setCreateOpen] = useState(false)
   const [nome, setNome] = useState('')
+  const [newCtoPadrao, setNewCtoPadrao] = useState(false)
+  const [newCeoPadrao, setNewCeoPadrao] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  // Modal de configuração de padrões e regiões
+  const [configEmpresa, setConfigEmpresa] = useState<EmpresaItem | null>(null)
 
   const filtered = useMemo(() => {
     return empresas.filter((emp) => {
@@ -42,15 +49,24 @@ export default function EmpresasClient({ empresas }: Props) {
       if (!nome.trim()) {
         throw new Error('Informe o nome da empresa.')
       }
-      await createEmpresa(nome.trim())
+      await createEmpresa(nome.trim(), {
+        cto_padrao_ativo: newCtoPadrao,
+        ceo_padrao_ativo: newCeoPadrao,
+      })
       setCreateOpen(false)
       setNome('')
+      setNewCtoPadrao(false)
+      setNewCeoPadrao(false)
       router.refresh()
     } catch (err: any) {
       setErrorMsg(err.message || 'Erro ao criar empresa.')
     } finally {
       setLoading(false)
     }
+  }
+
+  function openConfigModal(emp: EmpresaItem) {
+    setConfigEmpresa(emp)
   }
 
   async function handleToggle(empresa: EmpresaItem) {
@@ -166,7 +182,45 @@ export default function EmpresasClient({ empresas }: Props) {
                   </div>
                 </div>
 
-                <div className="border-t border-zinc-800 pt-3 flex justify-end">
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                  <span className={`px-2 py-0.5 rounded-md border ${emp.cto_template ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
+                    CTO: {emp.cto_template ? formatTemplateExample(emp.cto_template) : 'Digitação Livre'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-md border ${emp.ceo_template ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
+                    CEO: {emp.ceo_template ? formatTemplateExample(emp.ceo_template) : 'Digitação Livre'}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-amber-400" />
+                    <span>Regiões ({emp.regioes.length})</span>
+                  </p>
+                  {emp.regioes.length === 0 ? (
+                    <p className="text-[11px] text-zinc-600 italic">Nenhuma região cadastrada.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {emp.regioes.map((reg) => (
+                        <span
+                          key={reg.id}
+                          className="text-[11px] bg-zinc-950 border border-zinc-800 text-zinc-300 px-2 py-0.5 rounded-md"
+                        >
+                          {reg.nome}{reg.sigla_ceo ? ` (${reg.sigla_ceo})` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-zinc-800 pt-3 flex items-center justify-between gap-2">
+                  <button
+                    onClick={() => openConfigModal(emp)}
+                    className="inline-flex items-center justify-center gap-1.5 border bg-amber-950/20 hover:bg-amber-950/40 text-amber-400 border-amber-500/25 font-bold text-xs py-1.5 px-3 rounded-lg active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>Padrões e Regiões</span>
+                  </button>
+
                   <button
                     onClick={() => handleToggle(emp)}
                     className={`inline-flex items-center justify-center gap-1.5 border font-bold text-xs py-1.5 px-3 rounded-lg active:scale-95 transition-all cursor-pointer ${
@@ -219,6 +273,27 @@ export default function EmpresasClient({ empresas }: Props) {
                 />
               </div>
 
+              <div className="space-y-2 pt-1">
+                <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newCtoPadrao}
+                    onChange={(e) => setNewCtoPadrao(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-950 text-amber-500"
+                  />
+                  <span>Padronizar nome da CTO (0-0-CTO-0)</span>
+                </label>
+                <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newCeoPadrao}
+                    onChange={(e) => setNewCeoPadrao(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-950 text-amber-500"
+                  />
+                  <span>Padronizar nome da CEO (&lt;SIGLA&gt;-0-0-CD-1x16)</span>
+                </label>
+              </div>
+
               <button
                 type="submit"
                 disabled={loading}
@@ -227,6 +302,41 @@ export default function EmpresasClient({ empresas }: Props) {
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cadastrar Empresa'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Configurar Padrões e Regiões */}
+      {configEmpresa && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 shadow-2xl max-w-lg w-full relative max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setConfigEmpresa(null)}
+              className="absolute top-4 right-4 text-zinc-400 hover:text-white transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <h3 className="text-lg font-black text-white mb-1">Padrões e Regiões</h3>
+            <p className="text-xs text-zinc-400 mb-4">
+              Provedor: <strong className="text-amber-400">{configEmpresa.nome}</strong>
+            </p>
+
+            <EmpresaPadroesEditor
+              key={configEmpresa.id}
+              initialCtoTemplate={configEmpresa.cto_template}
+              initialCeoTemplate={configEmpresa.ceo_template}
+              initialRegioes={configEmpresa.regioes}
+              accent="amber"
+              onSave={async (payload) => {
+                await saveEmpresaPadroes({
+                  empresaId: configEmpresa.id,
+                  ...payload,
+                })
+                setConfigEmpresa(null)
+                router.refresh()
+              }}
+            />
           </div>
         </div>
       )}

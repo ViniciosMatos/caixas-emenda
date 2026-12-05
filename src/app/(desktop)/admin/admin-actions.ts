@@ -3,6 +3,8 @@
 import { createClient as createBareClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { saveEmpresaPadroesInDb } from '@/lib/empresaPadroesServer'
+import type { RegiaoInput } from '@/lib/padraoCaixa'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -40,7 +42,16 @@ function getAdminClient() {
 
 // ─── GESTÃO DE EMPRESAS ───────────────────────────────────────────────────────
 
-export async function createEmpresa(nome: string) {
+export async function createEmpresa(
+  nome: string,
+  config?: {
+    cto_padrao_ativo?: boolean
+    ceo_padrao_ativo?: boolean
+    ceo_sufixo?: string
+    cto_template?: string | null
+    ceo_template?: string | null
+  }
+) {
   const { userSupabase } = await requireAdmin()
 
   if (!nome || !nome.trim()) {
@@ -49,14 +60,70 @@ export async function createEmpresa(nome: string) {
 
   const client = serviceRoleKey ? getAdminClient() : userSupabase
 
-  const { error } = await client
+  const ctoTpl =
+    config?.cto_template !== undefined
+      ? config.cto_template?.trim() || null
+      : config?.cto_padrao_ativo
+        ? '{N}-{N}-CTO-{N}'
+        : null
+  const ceoTpl =
+    config?.ceo_template !== undefined
+      ? config.ceo_template?.trim() || null
+      : config?.ceo_padrao_ativo
+        ? `{SIGLA}-{N}-{N}${config?.ceo_sufixo || '-CD-1x16'}`
+        : null
+
+  let { error } = await client
     .from('empresas')
-    .insert({ nome: nome.trim(), ativa: true })
+    .insert({
+      nome: nome.trim(),
+      ativa: true,
+      cto_padrao_ativo: Boolean(ctoTpl),
+      ceo_padrao_ativo: Boolean(ceoTpl),
+      ceo_sufixo: (config?.ceo_sufixo || '-CD-1x16').trim() || '-CD-1x16',
+      cto_template: ctoTpl,
+      ceo_template: ceoTpl,
+    })
+
+  if (error && (error.code === 'PGRST204' || error.code === '42703' || error.message?.includes('template'))) {
+    const retry = await client
+      .from('empresas')
+      .insert({
+        nome: nome.trim(),
+        ativa: true,
+        cto_padrao_ativo: Boolean(ctoTpl),
+        ceo_padrao_ativo: Boolean(ceoTpl),
+        ceo_sufixo: (config?.ceo_sufixo || '-CD-1x16').trim() || '-CD-1x16',
+      })
+    error = retry.error
+  }
 
   if (error) throw new Error(error.message)
 
   revalidatePath('/admin')
   revalidatePath('/admin/empresas')
+  return { success: true }
+}
+
+export async function saveEmpresaPadroes(payload: {
+  empresaId: string
+  cto_template: string | null
+  ceo_template: string | null
+  regioes: RegiaoInput[]
+}) {
+  const { userSupabase } = await requireAdmin()
+
+  if (!payload.empresaId) {
+    throw new Error('Empresa não informada.')
+  }
+
+  const client = serviceRoleKey ? getAdminClient() : userSupabase
+
+  await saveEmpresaPadroesInDb(client, payload)
+
+  revalidatePath('/admin/empresas')
+  revalidatePath('/coordenador/padroes')
+  revalidatePath('/tecnico')
   return { success: true }
 }
 
