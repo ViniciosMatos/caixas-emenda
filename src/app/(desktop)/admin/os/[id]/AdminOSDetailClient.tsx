@@ -24,10 +24,20 @@ import {
   Check,
   RefreshCw,
   RotateCcw,
+  Package,
 } from 'lucide-react'
 import type { AdminOSDetail } from './page'
 import { extrairParLocalizacoes, LOCALIZACAO_LABELS, type OSLocalizacao } from '@/lib/localizacoes'
 import { OSLocalizacoesMap } from '@/components/desktop/OSLocalizacoesMap'
+import {
+  MATERIAIS_LANCAMENTO,
+  TIPO_SERVICO_OPTIONS,
+  getTipoServicoBadgeClasses,
+  getTipoServicoLabel,
+  isTipoLancamento,
+  isTipoTrecho,
+  normalizarTipoServico,
+} from '@/lib/servicos'
 
 interface Props {
   osInitial: AdminOSDetail
@@ -64,35 +74,23 @@ const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
   concluida: { label: 'Concluída', classes: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
 }
 
-const TIPO_SERVICO_LABELS: Record<string, string> = {
-  'abertura_ceo': 'Abertura de CEO',
-  'Abertura de CEO': 'Abertura de CEO',
-  'abertura_cto': 'Abertura de CTO',
-  'Abertura de CTO': 'Abertura de CTO',
-  'validacao': 'Validação',
-  'Validação': 'Validação',
-  'rompimento': 'Rompimento',
-  'Rompimento': 'Rompimento',
-  'padronizacao_caixa': 'Padronização de Caixa',
-  'Padronização de Caixa': 'Padronização de Caixa',
-}
-
 // Retorna os slots fixos e obrigatórios de fotos com base no tipo de serviço
 function getRequiredSlots(tipoServico: string): SlotConfig[] {
-  const norm = (tipoServico || '').toLowerCase()
-  if (norm.includes('rompimento')) {
+  const norm = normalizarTipoServico(tipoServico)
+  if (norm === 'rompimento' || norm === 'lancamento') {
+    const acao = norm === 'lancamento' ? 'lançamento' : 'rompimento'
     return [
-      { categoria: 'cabo_inicial', label: 'Cabo Inicial', descricao: 'Metragem inicial do trecho rompido' },
-      { categoria: 'cabo_final', label: 'Cabo Final', descricao: 'Metragem final do trecho rompido' },
+      { categoria: 'cabo_inicial', label: 'Cabo Inicial', descricao: `Ponto inicial do trecho de ${acao}` },
+      { categoria: 'cabo_final', label: 'Cabo Final', descricao: `Ponto final do trecho de ${acao}` },
     ]
   }
-  if (norm.includes('padroniza')) {
+  if (norm === 'padronizacao_caixa') {
     return [
       { categoria: 'antes', label: 'Antes', descricao: 'Foto da caixa antes da padronização' },
       { categoria: 'depois', label: 'Depois', descricao: 'Foto da caixa depois da padronização' },
     ]
   }
-  if (norm.includes('ceo') || norm.includes('validacao') || norm.includes('validação')) {
+  if (norm === 'abertura_ceo' || norm === 'validacao') {
     return [
       { categoria: 'poste', label: 'Poste', descricao: 'Foto geral do poste de ancoragem' },
       { categoria: 'caixa_fechada', label: 'Caixa Fechada', descricao: 'Foto da caixa lacrada com identificação' },
@@ -182,7 +180,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
   const [formData, setFormData] = useState({
     os_numero: os.os_numero || '',
     cto_numero: os.cto_numero || '',
-    tipo_servico: os.tipo_servico || 'Abertura de CTO',
+    tipo_servico: normalizarTipoServico(os.tipo_servico),
     endereco: os.endereco || '',
     bairro: os.bairro || '',
     lat: initialPar.inicial ? String(initialPar.inicial.lat) : '',
@@ -198,6 +196,13 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     created_at: os.created_at ? new Date(os.created_at).toISOString().slice(0, 16) : '',
     closed_at: os.closed_at ? new Date(os.closed_at).toISOString().slice(0, 16) : '',
     cor_capilar_alimentacao: os.cor_capilar_alimentacao || '',
+    bap: os.bap != null ? String(os.bap) : '0',
+    parafuso_j: os.parafuso_j != null ? String(os.parafuso_j) : '0',
+    alca_pre_moldada: os.alca_pre_moldada != null ? String(os.alca_pre_moldada) : '0',
+    olhal: os.olhal != null ? String(os.olhal) : '0',
+    dieletrico: os.dieletrico != null ? String(os.dieletrico) : '0',
+    fecho_dentado: os.fecho_dentado != null ? String(os.fecho_dentado) : '0',
+    fita_aco: os.fita_aco != null ? String(os.fita_aco) : '0',
   })
 
   // Fotos substituídas em memória (staged) durante a edição
@@ -216,7 +221,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     setFormData({
       os_numero: os.os_numero || '',
       cto_numero: os.cto_numero || '',
-      tipo_servico: os.tipo_servico || 'Abertura de CTO',
+      tipo_servico: normalizarTipoServico(os.tipo_servico),
       endereco: os.endereco || '',
       bairro: os.bairro || '',
       lat: par.inicial ? String(par.inicial.lat) : '',
@@ -232,6 +237,13 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       created_at: os.created_at ? new Date(os.created_at).toISOString().slice(0, 16) : '',
       closed_at: os.closed_at ? new Date(os.closed_at).toISOString().slice(0, 16) : '',
       cor_capilar_alimentacao: os.cor_capilar_alimentacao || '',
+      bap: os.bap != null ? String(os.bap) : '0',
+      parafuso_j: os.parafuso_j != null ? String(os.parafuso_j) : '0',
+      alca_pre_moldada: os.alca_pre_moldada != null ? String(os.alca_pre_moldada) : '0',
+      olhal: os.olhal != null ? String(os.olhal) : '0',
+      dieletrico: os.dieletrico != null ? String(os.dieletrico) : '0',
+      fecho_dentado: os.fecho_dentado != null ? String(os.fecho_dentado) : '0',
+      fita_aco: os.fita_aco != null ? String(os.fita_aco) : '0',
     })
     setStagedPhotos({})
     setIsEditing(true)
@@ -303,17 +315,19 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       const lngFinalNumber = formData.lng_final.trim() !== '' ? parseFloat(formData.lng_final) : null
       const metrosNumber = formData.metros_cabo_utilizados.trim() !== '' ? parseFloat(formData.metros_cabo_utilizados) : null
       const potenciaNumber = formData.potencia.trim() !== '' ? parseFloat(formData.potencia) : null
-      const isRompimentoEdit = formData.tipo_servico.toLowerCase().includes('rompimento')
+      const tipoNormalizado = normalizarTipoServico(formData.tipo_servico)
+      const isTrechoEdit = isTipoTrecho(tipoNormalizado)
+      const isLancamentoEdit = isTipoLancamento(tipoNormalizado)
 
       const updatedLocalizacoes: OSLocalizacao[] = []
       if (latNumber != null && lngNumber != null && !Number.isNaN(latNumber) && !Number.isNaN(lngNumber)) {
         updatedLocalizacoes.push({
-          tipo: isRompimentoEdit ? 'cabo_inicial' : 'principal',
+          tipo: isTrechoEdit ? 'cabo_inicial' : 'principal',
           lat: latNumber,
           lng: lngNumber,
         })
       }
-      if (isRompimentoEdit && latFinalNumber != null && lngFinalNumber != null && !Number.isNaN(latFinalNumber) && !Number.isNaN(lngFinalNumber)) {
+      if (isTrechoEdit && latFinalNumber != null && lngFinalNumber != null && !Number.isNaN(latFinalNumber) && !Number.isNaN(lngFinalNumber)) {
         updatedLocalizacoes.push({
           tipo: 'cabo_final',
           lat: latFinalNumber,
@@ -325,16 +339,23 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       const payload: Record<string, any> = {
         os_numero: formData.os_numero.trim() || null,
         cto_numero: formData.cto_numero.trim() || null,
-        tipo_servico: formData.tipo_servico,
+        tipo_servico: tipoNormalizado,
         endereco: formData.endereco.trim(),
         bairro: formData.bairro.trim(),
         status: formData.status,
         metros_cabo_utilizados: metrosNumber,
-        potencia: potenciaNumber,
+        potencia: isTrechoEdit ? null : potenciaNumber,
         observacoes: formData.observacoes.trim() || null,
         tecnico_id: formData.tecnico_id || null,
         empresa_id: formData.empresa_id || null,
-        cor_capilar_alimentacao: formData.cor_capilar_alimentacao || null,
+        cor_capilar_alimentacao: isTrechoEdit ? null : (formData.cor_capilar_alimentacao || null),
+        bap: isLancamentoEdit ? Math.max(0, parseInt(formData.bap || '0', 10) || 0) : null,
+        parafuso_j: isLancamentoEdit ? Math.max(0, parseInt(formData.parafuso_j || '0', 10) || 0) : null,
+        alca_pre_moldada: isLancamentoEdit ? Math.max(0, parseInt(formData.alca_pre_moldada || '0', 10) || 0) : null,
+        olhal: isLancamentoEdit ? Math.max(0, parseInt(formData.olhal || '0', 10) || 0) : null,
+        dieletrico: isLancamentoEdit ? Math.max(0, parseInt(formData.dieletrico || '0', 10) || 0) : null,
+        fecho_dentado: isLancamentoEdit ? Math.max(0, parseInt(formData.fecho_dentado || '0', 10) || 0) : null,
+        fita_aco: isLancamentoEdit ? Math.max(0, parseInt(formData.fita_aco || '0', 10) || 0) : null,
       }
 
       if (formData.created_at) {
@@ -642,14 +663,14 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Tipo de Serviço</label>
                     <select
                       value={formData.tipo_servico}
-                      onChange={(e) => setFormData({ ...formData, tipo_servico: e.target.value })}
+                      onChange={(e) => setFormData({ ...formData, tipo_servico: normalizarTipoServico(e.target.value) })}
                       className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
                     >
-                      <option value="Abertura de CTO">🔧 Abertura de CTO</option>
-                      <option value="Abertura de CEO">🏢 Abertura de CEO</option>
-                      <option value="Validação">✅ Validação</option>
-                      <option value="Rompimento">⚡ Rompimento</option>
-                      <option value="Padronização de Caixa">📦 Padronização de Caixa</option>
+                      {TIPO_SERVICO_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.emojiLabel}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -702,42 +723,46 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     </select>
                   </div>
 
-                  {/* Potência (dBm) */}
-                  <div className="space-y-1.5">
-                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Potência Aferida (dBm)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.potencia}
-                      onChange={(e) => setFormData({ ...formData, potencia: e.target.value })}
-                      placeholder="Ex: -19.45"
-                      className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
-                    />
-                  </div>
+                  {/* Potência (dBm) — oculta para Rompimento e Lançamento */}
+                  {!isTipoTrecho(formData.tipo_servico) && (
+                    <div className="space-y-1.5">
+                      <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Potência Aferida (dBm)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={formData.potencia}
+                        onChange={(e) => setFormData({ ...formData, potencia: e.target.value })}
+                        placeholder="Ex: -19.45"
+                        className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
+                      />
+                    </div>
+                  )}
 
-                  {/* Cor do Capilar de Alimentação */}
-                  <div className="space-y-1.5">
-                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Cor do Capilar de Alimentação</label>
-                    <select
-                      value={formData.cor_capilar_alimentacao}
-                      onChange={(e) => setFormData({ ...formData, cor_capilar_alimentacao: e.target.value })}
-                      className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
-                    >
-                      <option value="">Nenhum / Selecione a cor...</option>
-                      <option value="verde">🟢 Verde</option>
-                      <option value="amarelo">🟡 Amarelo</option>
-                      <option value="branco">⚪ Branco</option>
-                      <option value="azul">🔵 Azul</option>
-                      <option value="vermelho">🔴 Vermelho</option>
-                      <option value="violeta">🟣 Violeta</option>
-                      <option value="marrom">🟤 Marrom</option>
-                      <option value="rosa">🩷 Rosa</option>
-                      <option value="preto">⚫ Preto</option>
-                      <option value="cinza">🔘 Cinza</option>
-                      <option value="laranja">🟠 Laranja</option>
-                      <option value="aqua">🩵 Aqua</option>
-                    </select>
-                  </div>
+                  {/* Cor do Capilar de Alimentação — oculta para Rompimento e Lançamento */}
+                  {!isTipoTrecho(formData.tipo_servico) && (
+                    <div className="space-y-1.5">
+                      <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Cor do Capilar de Alimentação</label>
+                      <select
+                        value={formData.cor_capilar_alimentacao}
+                        onChange={(e) => setFormData({ ...formData, cor_capilar_alimentacao: e.target.value })}
+                        className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
+                      >
+                        <option value="">Nenhum / Selecione a cor...</option>
+                        <option value="verde">🟢 Verde</option>
+                        <option value="amarelo">🟡 Amarelo</option>
+                        <option value="branco">⚪ Branco</option>
+                        <option value="azul">🔵 Azul</option>
+                        <option value="vermelho">🔴 Vermelho</option>
+                        <option value="violeta">🟣 Violeta</option>
+                        <option value="marrom">🟤 Marrom</option>
+                        <option value="rosa">🩷 Rosa</option>
+                        <option value="preto">⚫ Preto</option>
+                        <option value="cinza">🔘 Cinza</option>
+                        <option value="laranja">🟠 Laranja</option>
+                        <option value="aqua">🩵 Aqua</option>
+                      </select>
+                    </div>
+                  )}
 
                   {/* Metros de Cabo */}
                   <div className="space-y-1.5">
@@ -777,7 +802,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                   {/* Latitude */}
                   <div className="space-y-1.5">
                     <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">
-                      {formData.tipo_servico.toLowerCase().includes('rompimento') ? 'Latitude Inicial (GPS)' : 'Latitude (GPS)'}
+                      {isTipoTrecho(formData.tipo_servico) ? 'Latitude Inicial (GPS)' : 'Latitude (GPS)'}
                     </label>
                     <input
                       type="number"
@@ -792,7 +817,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                   {/* Longitude */}
                   <div className="space-y-1.5">
                     <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">
-                      {formData.tipo_servico.toLowerCase().includes('rompimento') ? 'Longitude Inicial (GPS)' : 'Longitude (GPS)'}
+                      {isTipoTrecho(formData.tipo_servico) ? 'Longitude Inicial (GPS)' : 'Longitude (GPS)'}
                     </label>
                     <input
                       type="number"
@@ -804,7 +829,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     />
                   </div>
 
-                  {formData.tipo_servico.toLowerCase().includes('rompimento') && (
+                  {isTipoTrecho(formData.tipo_servico) && (
                     <>
                       {/* Latitude Final */}
                       <div className="space-y-1.5">
@@ -860,6 +885,33 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     />
                   </div>
 
+                  {/* Materiais Utilizados (Lançamento) */}
+                  {isTipoLancamento(formData.tipo_servico) && (
+                    <div className="space-y-3 md:col-span-2 lg:col-span-3 border-t border-zinc-800 pt-4">
+                      <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                        <Package className="h-4 w-4 text-indigo-400" />
+                        <span>Materiais Utilizados — Lançamento (Inteiros)</span>
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        {MATERIAIS_LANCAMENTO.map((item) => (
+                          <div key={item.key} className="space-y-1">
+                            <label className="text-[11px] font-bold text-zinc-400 block">{item.label}</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={formData[item.key]}
+                              onChange={(e) =>
+                                setFormData({ ...formData, [item.key]: e.target.value.replace(/\D/g, '') })
+                              }
+                              className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Observações */}
                   <div className="space-y-1.5 md:col-span-2 lg:col-span-3">
                     <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Observações Técnicas</label>
@@ -879,7 +931,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                      Substituição de Fotos do Serviço ({activeSlots.length} slots permitidos para {TIPO_SERVICO_LABELS[formData.tipo_servico] || formData.tipo_servico})
+                      Substituição de Fotos do Serviço ({activeSlots.length} slots permitidos para {getTipoServicoLabel(formData.tipo_servico)})
                     </h4>
                     <p className="text-zinc-500 text-xs mt-0.5">
                       As fotos são estritamente vinculadas aos slots do serviço. Clique em &quot;Substituir&quot; para escolher uma nova imagem.
@@ -1018,8 +1070,8 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</p>
-                        <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full font-bold">
-                          {TIPO_SERVICO_LABELS[os.tipo_servico] || os.tipo_servico}
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}>
+                          {getTipoServicoLabel(os.tipo_servico)}
                         </span>
                       </div>
                       <h2 className="text-3xl font-black text-white mt-1">OS #{os.os_numero || '—'}</h2>
@@ -1121,7 +1173,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <div className="flex items-center gap-2">
                       <Wrench className="h-4 w-4 text-amber-400" />
                       <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
-                        {os.tipo_servico === 'rompimento' || os.tipo_servico === 'Rompimento' ? 'Metragem do Trecho' : 'Cabos Utilizados'}
+                        {isTipoTrecho(os.tipo_servico) ? 'Metragem do Trecho' : 'Cabos Utilizados'}
                       </h3>
                     </div>
                     <p className="text-zinc-300 text-sm font-medium whitespace-pre-wrap">
@@ -1146,6 +1198,30 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                         <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Cor do Capilar de Alimentação</h3>
                       </div>
                       <p className="text-zinc-200 font-semibold text-sm capitalize">{os.cor_capilar_alimentacao}</p>
+                    </div>
+                  )}
+
+                  {isTipoLancamento(os.tipo_servico) && (
+                    <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4 md:col-span-2">
+                      <div className="flex items-center gap-2">
+                        <Package className="h-4 w-4 text-indigo-400" />
+                        <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
+                          Materiais Utilizados (Lançamento)
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {MATERIAIS_LANCAMENTO.map((item) => (
+                          <div
+                            key={item.key}
+                            className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex flex-col gap-1"
+                          >
+                            <span className="text-[11px] font-bold text-zinc-400">{item.label}</span>
+                            <span className="text-lg font-black text-indigo-400 font-mono">
+                              {os[item.key] ?? 0}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>

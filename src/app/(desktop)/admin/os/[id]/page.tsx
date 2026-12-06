@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { getAdminClient } from '@/utils/supabase/admin'
 import AdminOSDetailClient from './AdminOSDetailClient'
 import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
+import { MATERIAIS_SELECT_COLUMNS, extractMateriaisFromRecord, normalizarTipoServico } from '@/lib/servicos'
 
 export interface AdminOSDetail {
   id: string
@@ -19,6 +20,13 @@ export interface AdminOSDetail {
   potencia: number | null
   observacoes: string | null
   cor_capilar_alimentacao?: string | null
+  bap?: number | null
+  parafuso_j?: number | null
+  alca_pre_moldada?: number | null
+  olhal?: number | null
+  dieletrico?: number | null
+  fecho_dentado?: number | null
+  fita_aco?: number | null
   created_at: string
   closed_at: string | null
   tecnico_id: string | null
@@ -78,6 +86,7 @@ export default async function AdminOSDetailPage({
       potencia,
       observacoes,
       cor_capilar_alimentacao,
+      ${MATERIAIS_SELECT_COLUMNS},
       created_at,
       closed_at,
       tecnico_id,
@@ -104,6 +113,7 @@ export default async function AdminOSDetailPage({
         potencia,
         observacoes,
         cor_capilar_alimentacao,
+        ${MATERIAIS_SELECT_COLUMNS},
         created_at,
         closed_at,
         tecnico_id,
@@ -156,7 +166,7 @@ export default async function AdminOSDetailPage({
 
   const detail: AdminOSDetail = {
     id: os.id,
-    tipo_servico: os.tipo_servico || 'Abertura de CTO',
+    tipo_servico: normalizarTipoServico(os.tipo_servico),
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,
@@ -169,6 +179,7 @@ export default async function AdminOSDetailPage({
     potencia: os.potencia,
     observacoes: os.observacoes,
     cor_capilar_alimentacao: os.cor_capilar_alimentacao || null,
+    ...extractMateriaisFromRecord(os),
     created_at: os.created_at,
     closed_at: os.closed_at,
     tecnico_id: os.tecnico_id,

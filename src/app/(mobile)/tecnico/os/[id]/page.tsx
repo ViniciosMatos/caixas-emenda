@@ -21,10 +21,19 @@ import {
   MessageSquare,
   ImageIcon,
   X,
+  Package,
 } from 'lucide-react'
 import { getTecnicoOSDetail, updateTecnicoOS, type TecnicoOSDetail } from '@/app/(mobile)/tecnico/tecnico-actions'
 import { db } from '@/lib/offlineDB'
 import { LOCALIZACAO_LABELS, normalizarLocalizacoes } from '@/lib/localizacoes'
+import {
+  MATERIAIS_LANCAMENTO,
+  extractMateriaisFromRecord,
+  getTipoServicoBadgeClasses,
+  getTipoServicoLabel,
+  isTipoLancamento,
+  isTipoTrecho,
+} from '@/lib/servicos'
 
 const FOTO_LABELS: Record<string, string> = {
   poste: 'Poste',
@@ -35,19 +44,6 @@ const FOTO_LABELS: Record<string, string> = {
   cabo_final: 'Cabo Final',
   antes: 'Antes do Serviço',
   depois: 'Depois do Serviço',
-}
-
-const TIPO_LABELS: Record<string, { label: string; classes: string }> = {
-  abertura_cto: { label: 'Abertura de CTO', classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
-  'Abertura de CTO': { label: 'Abertura de CTO', classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
-  abertura_ceo: { label: 'Abertura de CEO', classes: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
-  'Abertura de CEO': { label: 'Abertura de CEO', classes: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
-  validacao: { label: 'Validação', classes: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
-  'Validação': { label: 'Validação', classes: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
-  rompimento: { label: 'Rompimento', classes: 'bg-red-500/10 text-red-400 border-red-500/20' },
-  'Rompimento': { label: 'Rompimento', classes: 'bg-red-500/10 text-red-400 border-red-500/20' },
-  padronizacao_caixa: { label: 'Padronização de Caixa', classes: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
-  'Padronização de Caixa': { label: 'Padronização de Caixa', classes: 'bg-teal-500/10 text-teal-400 border-teal-500/20' },
 }
 
 export default function DetalhesOS() {
@@ -119,6 +115,7 @@ export default function DetalhesOS() {
               observacoes: pendente.dados_os.observacoes || null,
               cor_capilar_alimentacao: pendente.dados_os.cor_capilar_alimentacao || null,
               regiao: pendente.dados_os.regiao || null,
+              ...extractMateriaisFromRecord(pendente.dados_os),
               created_at: pendente.created_at,
               closed_at: pendente.created_at,
               empresa: { id: pendente.dados_os.empresa_id, nome: 'Gravado no dispositivo' },
@@ -226,9 +223,9 @@ export default function DetalhesOS() {
   }
 
   const isFinalizada = os.status === 'concluida'
-  const tipoInfo = TIPO_LABELS[os.tipo_servico] || {
-    label: os.tipo_servico,
-    classes: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
+  const tipoInfo = {
+    label: getTipoServicoLabel(os.tipo_servico),
+    classes: getTipoServicoBadgeClasses(os.tipo_servico),
   }
 
   return (
@@ -365,7 +362,7 @@ export default function DetalhesOS() {
                 <div>
                   <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
                     <Wrench className="h-3.5 w-3.5 text-zinc-400" />
-                    <span>Cabo Utilizado</span>
+                    <span>{isTipoTrecho(os.tipo_servico) ? 'Metragem do Trecho' : 'Cabo Utilizado'}</span>
                   </p>
                   <p className="text-sm font-bold text-zinc-200 mt-0.5">
                     {os.metros_cabo_utilizados} metros
@@ -394,6 +391,29 @@ export default function DetalhesOS() {
               <p className="text-sm font-bold text-zinc-200 mt-0.5 capitalize">
                 {os.cor_capilar_alimentacao}
               </p>
+            </div>
+          )}
+
+          {/* Materiais Utilizados (Lançamento) */}
+          {isTipoLancamento(os.tipo_servico) && (
+            <div className="border-b border-zinc-800 pb-3 space-y-2">
+              <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+                <Package className="h-3.5 w-3.5 text-indigo-400" />
+                <span>Materiais Utilizados</span>
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {MATERIAIS_LANCAMENTO.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between bg-zinc-950/60 border border-zinc-800 rounded-lg px-2.5 py-1.5"
+                  >
+                    <span className="text-xs text-zinc-400 font-medium">{item.label}</span>
+                    <span className="text-xs font-black text-indigo-300 font-mono">
+                      {os[item.key] ?? 0}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

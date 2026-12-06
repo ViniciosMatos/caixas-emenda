@@ -75,13 +75,13 @@ export function OSLocalizacoesMap({
             <div className="flex items-center gap-2">
               <Route className={`h-4 w-4 ${iconClass}`} />
               <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
-                Trajeto do Rompimento (Início → Final)
+                Trajeto do Cabo (Início → Final)
               </h3>
             </div>
           </div>
           <div className="rounded-lg overflow-hidden border border-zinc-800">
             <iframe
-              title="Trajeto do Rompimento"
+              title="Trajeto do Cabo"
               width="100%"
               height="260"
               style={{ border: 0 }}

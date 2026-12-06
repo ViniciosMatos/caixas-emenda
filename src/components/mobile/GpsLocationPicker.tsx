@@ -175,12 +175,12 @@ export function GpsLocationPicker({
   }
 
   return (
-    <div className="pt-2 space-y-3">
-      <div className="flex items-center justify-between">
-        <Label className="text-sm font-bold text-zinc-300">{label}</Label>
+    <div className="pt-2 space-y-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <Label className="text-sm font-bold text-zinc-300 leading-snug">{label}</Label>
         {accuracy !== null && (
           <span
-            className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+            className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
               accuracy <= 30
                 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                 : 'bg-red-500/10 text-red-400 border border-red-500/20'
@@ -198,14 +198,14 @@ export function GpsLocationPicker({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
         <Input
           type="number"
           step="any"
           placeholder="Latitude"
           value={lat !== null ? lat : ''}
           onChange={(e) => onChange(e.target.value ? parseFloat(e.target.value) : null, lng, null)}
-          className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
+          className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11 min-w-0"
         />
         <Input
           type="number"
@@ -213,7 +213,7 @@ export function GpsLocationPicker({
           placeholder="Longitude"
           value={lng !== null ? lng : ''}
           onChange={(e) => onChange(lat, e.target.value ? parseFloat(e.target.value) : null, null)}
-          className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11"
+          className="bg-zinc-950 border-zinc-800 text-zinc-300 font-mono text-xs h-11 min-w-0"
         />
       </div>
 
@@ -221,17 +221,17 @@ export function GpsLocationPicker({
         type="button"
         onClick={handleCaptureLocation}
         disabled={gpsLoading}
-        className="w-full h-11 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-zinc-750 font-bold text-sm rounded-xl active:scale-95"
+        className="w-full h-auto min-h-11 py-2.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-zinc-750 font-bold text-xs min-[380px]:text-sm rounded-xl active:scale-95 whitespace-normal text-center leading-tight"
       >
         {gpsLoading ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            Obtendo GPS...
+            <Loader2 className="h-4 w-4 animate-spin mr-2 shrink-0" />
+            <span>Obtendo GPS...</span>
           </>
         ) : (
           <>
-            <MapPin className="h-4.5 w-4.5 mr-2" />
-            {buttonLabel}
+            <MapPin className="h-4.5 w-4.5 mr-2 shrink-0" />
+            <span>{buttonLabel}</span>
           </>
         )}
       </Button>

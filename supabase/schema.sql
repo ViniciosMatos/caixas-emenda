@@ -9,6 +9,7 @@
 
 CREATE TYPE user_role AS ENUM ('tecnico', 'coordenador', 'admin');
 CREATE TYPE os_status AS ENUM ('aberta', 'em_andamento', 'pendente', 'concluida');
+CREATE TYPE tipo_servico AS ENUM ('abertura_cto', 'abertura_ceo', 'validacao', 'rompimento', 'lancamento', 'padronizacao_caixa');
 CREATE TYPE foto_categoria AS ENUM ('poste', 'caixa_aberta', 'caixa_fechada', 'contexto', 'cabo_inicial', 'cabo_final', 'antes', 'depois');
 CREATE TYPE localizacao_tipo AS ENUM ('principal', 'cabo_inicial', 'cabo_final');
 
@@ -68,7 +69,7 @@ CREATE TABLE tecnico_empresas (
 -- Tabela de Ordens de Serviço
 CREATE TABLE ordens_servico (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  tipo_servico TEXT NOT NULL DEFAULT 'abertura_cto',
+  tipo_servico tipo_servico NOT NULL DEFAULT 'abertura_cto',
   cto_numero TEXT,
   os_numero TEXT,
   endereco TEXT NOT NULL,
@@ -79,6 +80,13 @@ CREATE TABLE ordens_servico (
   metros_cabo_utilizados NUMERIC,
   potencia NUMERIC,
   cor_capilar_alimentacao TEXT,
+  bap INTEGER CHECK (bap IS NULL OR bap >= 0),
+  parafuso_j INTEGER CHECK (parafuso_j IS NULL OR parafuso_j >= 0),
+  alca_pre_moldada INTEGER CHECK (alca_pre_moldada IS NULL OR alca_pre_moldada >= 0),
+  olhal INTEGER CHECK (olhal IS NULL OR olhal >= 0),
+  dieletrico INTEGER CHECK (dieletrico IS NULL OR dieletrico >= 0),
+  fecho_dentado INTEGER CHECK (fecho_dentado IS NULL OR fecho_dentado >= 0),
+  fita_aco INTEGER CHECK (fita_aco IS NULL OR fita_aco >= 0),
   observacoes TEXT,
   regiao TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -86,7 +94,7 @@ CREATE TABLE ordens_servico (
 );
 
 -- Tabela de localizações das O.S. (1:N, espelha padrão de os_fotos)
--- Serviços comuns gravam 1 registro ('principal'); rompimento grava 2 ('cabo_inicial' e 'cabo_final').
+-- Serviços comuns gravam 1 registro ('principal'); rompimento e lançamento gravam 2 ('cabo_inicial' e 'cabo_final').
 CREATE TABLE os_localizacoes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   os_id UUID NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,

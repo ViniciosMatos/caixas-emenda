@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
 import { getTecnicoOrdensServico } from '@/app/(mobile)/tecnico/tecnico-actions'
+import { getTipoServicoLabel } from '@/lib/servicos'
 
 interface Profile {
   nome: string
@@ -211,7 +212,7 @@ export default function TecnicoDashboard() {
                     <div className="flex items-center gap-2">
                       <span className="font-black text-base text-white">OS #{os.os_numero}</span>
                       <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md">
-                        {os.cto_numero || (os.tipo_servico === 'padronizacao_caixa' ? 'Padronização' : os.tipo_servico === 'rompimento' ? 'Rompimento' : 'Serviço')}
+                        {os.cto_numero || getTipoServicoLabel(os.tipo_servico)}
                       </span>
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -249,7 +250,7 @@ export default function TecnicoDashboard() {
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-zinc-300">OS #{os.os_numero}</span>
                       <span className="text-[9px] font-bold text-cyan-400/70 bg-cyan-500/5 border border-cyan-500/10 px-1.5 py-0.5 rounded-md">
-                        {os.cto_numero || (os.tipo_servico === 'padronizacao_caixa' ? 'Padronização' : os.tipo_servico === 'rompimento' ? 'Rompimento' : 'Serviço')}
+                        {os.cto_numero || getTipoServicoLabel(os.tipo_servico)}
                       </span>
                     </div>
                     <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-500 border border-zinc-700">

@@ -1,3 +1,5 @@
+import { isTipoTrecho } from './servicos'
+
 export type LocalizacaoTipo = 'principal' | 'cabo_inicial' | 'cabo_final'
 
 export interface OSLocalizacao {
@@ -50,10 +52,10 @@ export function normalizarLocalizacoes(
   }
 
   if (fallbackLat != null && fallbackLng != null) {
-    const isRompimento = (tipoServico || '').toLowerCase().includes('rompimento')
+    const isTrecho = isTipoTrecho(tipoServico)
     return [
       {
-        tipo: isRompimento ? 'cabo_inicial' : 'principal',
+        tipo: isTrecho ? 'cabo_inicial' : 'principal',
         lat: Number(fallbackLat),
         lng: Number(fallbackLng),
       },

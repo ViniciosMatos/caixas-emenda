@@ -25,7 +25,7 @@ interface LocalizacaoOffline {
 
 interface DadosOS {
   tipo_servico?: string | null;
-  cto_numero: string;
+  cto_numero: string | null;
   os_numero: string;
   empresa_id: string;
   endereco: string;
@@ -34,9 +34,38 @@ interface DadosOS {
   lng?: number | null;
   tecnico_id: string;
   metros_cabo_utilizados: number;
+  potencia?: number | null;
+  cor_capilar_alimentacao?: string | null;
+  regiao?: string | null;
+  bap?: number | null;
+  parafuso_j?: number | null;
+  alca_pre_moldada?: number | null;
+  olhal?: number | null;
+  dieletrico?: number | null;
+  fecho_dentado?: number | null;
+  fita_aco?: number | null;
   observacoes: string | null;
   status: string;
   closed_at: string;
+}
+
+function normalizarTipoServicoSW(valor?: string | null): string {
+  const key = (valor || '').trim().toLowerCase();
+  const map: Record<string, string> = {
+    abertura_cto: 'abertura_cto',
+    'abertura de cto': 'abertura_cto',
+    abertura_ceo: 'abertura_ceo',
+    'abertura de ceo': 'abertura_ceo',
+    validacao: 'validacao',
+    'validação': 'validacao',
+    rompimento: 'rompimento',
+    lancamento: 'lancamento',
+    'lançamento': 'lancamento',
+    padronizacao_caixa: 'padronizacao_caixa',
+    'padronização de caixa': 'padronizacao_caixa',
+    'padronizacao de caixa': 'padronizacao_caixa',
+  };
+  return map[key] || 'abertura_cto';
 }
 
 interface OrdemPendente {
@@ -171,12 +200,14 @@ async function processarFilaOffline(): Promise<void> {
 
       // Insert OS (remove lat/lng legados antes de enviar ao Supabase)
       const { lat: legacyLat, lng: legacyLng, ...osPayload } = ordem.dados_os;
+      const tipoNormalizado = normalizarTipoServicoSW(osPayload.tipo_servico);
       const osRes = await fetch(`${SUPABASE_URL}/rest/v1/ordens_servico`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           id: ordem.localId,
           ...osPayload,
+          tipo_servico: tipoNormalizado,
           status: 'concluida',
           closed_at: ordem.created_at,
         }),
@@ -188,14 +219,14 @@ async function processarFilaOffline(): Promise<void> {
       }
 
       // Insert localizações em os_localizacoes (com fallback legado)
-      const isRompimento = (ordem.dados_os.tipo_servico || '').toLowerCase().includes('rompimento');
+      const isTrecho = tipoNormalizado === 'rompimento' || tipoNormalizado === 'lancamento';
       const localizacoes: LocalizacaoOffline[] =
         ordem.localizacoes && ordem.localizacoes.length > 0
           ? ordem.localizacoes
           : legacyLat != null && legacyLng != null
             ? [
                 {
-                  tipo: isRompimento ? 'cabo_inicial' : 'principal',
+                  tipo: isTrecho ? 'cabo_inicial' : 'principal',
                   lat: legacyLat,
                   lng: legacyLng,
                   precisao_gps: null,
@@ -250,7 +281,7 @@ async function processarFilaOffline(): Promise<void> {
       // Notificação nativa (se permissão concedida)
       if (swSelf.registration?.showNotification) {
         await swSelf.registration.showNotification('CTO OS', {
-          body: `O.S. ${ordem.dados_os.cto_numero} enviada com sucesso!`,
+          body: `O.S. ${ordem.dados_os.cto_numero || '#' + ordem.dados_os.os_numero} enviada com sucesso!`,
           icon: '/icons/icon-192x192.png',
           badge: '/icons/icon-192x192.png',
         });

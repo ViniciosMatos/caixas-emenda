@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { getAdminClient } from '@/utils/supabase/admin'
 import OSTableClient from './OSTableClient'
 import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
+import { MATERIAIS_SELECT_COLUMNS, extractMateriaisFromRecord, normalizarTipoServico } from '@/lib/servicos'
 
 // Tipagem dos dados que chegam do Supabase para a tabela
 export interface OSRow {
@@ -16,6 +17,13 @@ export interface OSRow {
   localizacoes?: OSLocalizacao[]
   metros_cabo_utilizados: number | null
   potencia?: number | null
+  bap?: number | null
+  parafuso_j?: number | null
+  alca_pre_moldada?: number | null
+  olhal?: number | null
+  dieletrico?: number | null
+  fecho_dentado?: number | null
+  fita_aco?: number | null
   observacoes: string | null
   status: 'aberta' | 'em_andamento' | 'pendente' | 'concluida'
   created_at: string
@@ -56,6 +64,7 @@ export default async function OrdensDeServicoPage() {
       endereco,
       metros_cabo_utilizados,
       potencia,
+      ${MATERIAIS_SELECT_COLUMNS},
       observacoes,
       status,
       created_at,
@@ -97,7 +106,7 @@ export default async function OrdensDeServicoPage() {
     )
     return {
       id: os.id,
-      tipo_servico: os.tipo_servico || 'Abertura de CTO',
+      tipo_servico: normalizarTipoServico(os.tipo_servico),
       cto_numero: os.cto_numero,
       os_numero: os.os_numero,
       endereco: os.endereco,
@@ -106,6 +115,7 @@ export default async function OrdensDeServicoPage() {
       localizacoes,
       metros_cabo_utilizados: os.metros_cabo_utilizados,
       potencia: os.potencia,
+      ...extractMateriaisFromRecord(os),
       observacoes: os.observacoes,
       status: os.status,
       created_at: os.created_at,

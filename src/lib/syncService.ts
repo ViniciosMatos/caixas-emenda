@@ -5,6 +5,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { db, base64ToBlob, type OrdemPendente } from './offlineDB';
 import { normalizarLocalizacoes } from './localizacoes';
+import { normalizarTipoServico } from './servicos';
 
 // ─── Upload de fotos ──────────────────────────────────────────────────────────
 
@@ -50,11 +51,13 @@ async function sincronizarUmaOS(
 
   // 2. Inserir/Atualizar OS principal (upsert idempotente para suportar reconexão/retry)
   const { lat: legacyLat, lng: legacyLng, ...osPayload } = ordem.dados_os;
+  const tipoNormalizado = normalizarTipoServico(osPayload.tipo_servico);
   const { error: osError } = await supabase
     .from('ordens_servico')
     .upsert({
       id: ordem.localId,
       ...osPayload,
+      tipo_servico: tipoNormalizado,
       status: 'concluida',
       closed_at: ordem.created_at,
     }, { onConflict: 'id' });

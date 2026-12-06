@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { getAdminClient } from '@/utils/supabase/admin'
 import OSDetailClient from './OSDetailClient'
 import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
+import { MATERIAIS_SELECT_COLUMNS, extractMateriaisFromRecord, normalizarTipoServico } from '@/lib/servicos'
 
 // Tipagem completa dos detalhes da O.S.
 export interface OSDetail {
@@ -20,6 +21,13 @@ export interface OSDetail {
   potencia: number | null
   observacoes: string | null
   cor_capilar_alimentacao?: string | null
+  bap?: number | null
+  parafuso_j?: number | null
+  alca_pre_moldada?: number | null
+  olhal?: number | null
+  dieletrico?: number | null
+  fecho_dentado?: number | null
+  fita_aco?: number | null
   created_at: string
   closed_at: string | null
   tecnico: {
@@ -74,6 +82,7 @@ export default async function OSDetailPage({
       potencia,
       observacoes,
       cor_capilar_alimentacao,
+      ${MATERIAIS_SELECT_COLUMNS},
       created_at,
       closed_at,
       tecnico:profiles!tecnico_id ( nome ),
@@ -103,6 +112,7 @@ export default async function OSDetailPage({
         potencia,
         observacoes,
         cor_capilar_alimentacao,
+        ${MATERIAIS_SELECT_COLUMNS},
         created_at,
         closed_at,
         tecnico:profiles!tecnico_id ( nome ),
@@ -146,7 +156,7 @@ export default async function OSDetailPage({
   // Montar o objeto completo
   const detail: OSDetail = {
     id: os.id,
-    tipo_servico: os.tipo_servico,
+    tipo_servico: normalizarTipoServico(os.tipo_servico),
     cto_numero: os.cto_numero,
     os_numero: os.os_numero,
     endereco: os.endereco,
@@ -159,6 +169,7 @@ export default async function OSDetailPage({
     potencia: os.potencia,
     observacoes: os.observacoes,
     cor_capilar_alimentacao: os.cor_capilar_alimentacao || null,
+    ...extractMateriaisFromRecord(os),
     created_at: os.created_at,
     closed_at: os.closed_at,
     tecnico: os.tecnico as any,

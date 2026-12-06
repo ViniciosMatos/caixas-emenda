@@ -15,10 +15,18 @@ import {
   Loader2,
   ImageIcon,
   Zap,
+  Package,
 } from 'lucide-react'
 import type { OSDetail } from './page'
 import { LOCALIZACAO_LABELS } from '@/lib/localizacoes'
 import { OSLocalizacoesMap } from '@/components/desktop/OSLocalizacoesMap'
+import {
+  MATERIAIS_LANCAMENTO,
+  getTipoServicoBadgeClasses,
+  getTipoServicoLabel,
+  isTipoLancamento,
+  isTipoTrecho,
+} from '@/lib/servicos'
 
 // Labels para categorias de foto
 const FOTO_LABELS: Record<string, string> = {
@@ -42,19 +50,6 @@ const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
 
 interface Props {
   os: OSDetail
-}
-
-const TIPO_SERVICO_LABELS: Record<string, string> = {
-  'abertura_ceo': 'Abertura de CEO',
-  'Abertura de CEO': 'Abertura de CEO',
-  'abertura_cto': 'Abertura de CTO',
-  'Abertura de CTO': 'Abertura de CTO',
-  'validacao': 'Validação',
-  'Validação': 'Validação',
-  'rompimento': 'Rompimento',
-  'Rompimento': 'Rompimento',
-  'padronizacao_caixa': 'Padronização de Caixa',
-  'Padronização de Caixa': 'Padronização de Caixa',
 }
 
 export default function OSDetailClient({ os }: Props) {
@@ -149,8 +144,8 @@ export default function OSDetailClient({ os }: Props) {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <p className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Ordem de Serviço</p>
-                      <span className="text-[10px] bg-cyan-950/40 text-cyan-400 border border-cyan-800/40 px-2 py-0.5 rounded-full font-bold">
-                        {TIPO_SERVICO_LABELS[os.tipo_servico] || os.tipo_servico}
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}>
+                        {getTipoServicoLabel(os.tipo_servico)}
                       </span>
                     </div>
                     <h2 className="text-3xl font-black text-white mt-1">OS #{os.os_numero || '—'}</h2>
@@ -252,7 +247,7 @@ export default function OSDetailClient({ os }: Props) {
                   <div className="flex items-center gap-2">
                     <Wrench className="h-4 w-4 text-cyan-400" />
                     <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
-                      {os.tipo_servico === 'rompimento' || os.tipo_servico === 'Rompimento' ? 'Metragem do Trecho' : 'Cabos Utilizados'}
+                      {isTipoTrecho(os.tipo_servico) ? 'Metragem do Trecho' : 'Cabos Utilizados'}
                     </h3>
                   </div>
                   <p className="text-zinc-300 text-sm font-medium whitespace-pre-wrap">
@@ -277,6 +272,30 @@ export default function OSDetailClient({ os }: Props) {
                       <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Cor do Capilar de Alimentação</h3>
                     </div>
                     <p className="text-zinc-200 font-semibold text-sm capitalize">{os.cor_capilar_alimentacao}</p>
+                  </div>
+                )}
+
+                {isTipoLancamento(os.tipo_servico) && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4 md:col-span-2">
+                    <div className="flex items-center gap-2">
+                      <Package className="h-4 w-4 text-indigo-400" />
+                      <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">
+                        Materiais Utilizados (Lançamento)
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                      {MATERIAIS_LANCAMENTO.map((item) => (
+                        <div
+                          key={item.key}
+                          className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex flex-col gap-1"
+                        >
+                          <span className="text-[11px] font-bold text-zinc-400">{item.label}</span>
+                          <span className="text-lg font-black text-indigo-400 font-mono">
+                            {os[item.key] ?? 0}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

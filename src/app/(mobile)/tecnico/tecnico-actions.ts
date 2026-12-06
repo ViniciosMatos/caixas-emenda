@@ -3,6 +3,12 @@
 import { createClient as createBareClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { normalizarLocalizacoes, type OSLocalizacao } from '@/lib/localizacoes'
+import {
+  extractMateriaisFromRecord,
+  isTipoLancamento,
+  isTipoTrecho,
+  normalizarTipoServico,
+} from '@/lib/servicos'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -52,6 +58,13 @@ export interface TecnicoOSDetail {
   observacoes: string | null
   cor_capilar_alimentacao?: string | null
   regiao?: string | null
+  bap?: number | null
+  parafuso_j?: number | null
+  alca_pre_moldada?: number | null
+  olhal?: number | null
+  dieletrico?: number | null
+  fecho_dentado?: number | null
+  fita_aco?: number | null
   created_at: string
   closed_at: string | null
   empresa: {
@@ -265,7 +278,7 @@ export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail 
 
   return {
     id: osData.id,
-    tipo_servico: osData.tipo_servico || 'abertura_cto',
+    tipo_servico: normalizarTipoServico(osData.tipo_servico),
     cto_numero: osData.cto_numero || null,
     os_numero: osData.os_numero || null,
     endereco: osData.endereco || '',
@@ -278,6 +291,7 @@ export async function getTecnicoOSDetail(osId: string): Promise<TecnicoOSDetail 
     observacoes: osData.observacoes || null,
     cor_capilar_alimentacao: osData.cor_capilar_alimentacao || null,
     regiao: osData.regiao || null,
+    ...extractMateriaisFromRecord(osData),
     created_at: osData.created_at,
     closed_at: osData.closed_at || null,
     empresa,
@@ -341,6 +355,13 @@ export async function createTecnicoOS(payload: {
     cor_capilar_alimentacao: string | null
     observacoes: string | null
     regiao: string
+    bap?: number | null
+    parafuso_j?: number | null
+    alca_pre_moldada?: number | null
+    olhal?: number | null
+    dieletrico?: number | null
+    fecho_dentado?: number | null
+    fita_aco?: number | null
   }
   localizacoes: {
     tipo: 'principal' | 'cabo_inicial' | 'cabo_final'
@@ -358,8 +379,22 @@ export async function createTecnicoOS(payload: {
 
   const client = getDbClient(supabase)
 
+  const tipoNormalizado = normalizarTipoServico(payload.os.tipo_servico)
+  const trecho = isTipoTrecho(tipoNormalizado)
+  const lancamento = isTipoLancamento(tipoNormalizado)
+
   const insertPayload: Record<string, any> = {
     ...payload.os,
+    tipo_servico: tipoNormalizado,
+    potencia: trecho ? null : payload.os.potencia,
+    cor_capilar_alimentacao: trecho ? null : payload.os.cor_capilar_alimentacao,
+    bap: lancamento ? (payload.os.bap ?? 0) : null,
+    parafuso_j: lancamento ? (payload.os.parafuso_j ?? 0) : null,
+    alca_pre_moldada: lancamento ? (payload.os.alca_pre_moldada ?? 0) : null,
+    olhal: lancamento ? (payload.os.olhal ?? 0) : null,
+    dieletrico: lancamento ? (payload.os.dieletrico ?? 0) : null,
+    fecho_dentado: lancamento ? (payload.os.fecho_dentado ?? 0) : null,
+    fita_aco: lancamento ? (payload.os.fita_aco ?? 0) : null,
     tecnico_id: user.id,
   }
 

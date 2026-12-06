@@ -12,6 +12,13 @@ import {
 } from 'lucide-react'
 import type { AdminOSRow } from './page'
 import { extrairParLocalizacoes } from '@/lib/localizacoes'
+import {
+  MATERIAIS_LANCAMENTO,
+  TIPO_SERVICO_OPTIONS,
+  getTipoServicoBadgeClasses,
+  getTipoServicoLabel,
+  normalizarTipoServico,
+} from '@/lib/servicos'
 
 interface Props {
   ordens: AdminOSRow[]
@@ -29,19 +36,6 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
   const [filterTipo, setFilterTipo] = useState<string>('todos')
   const [filterStatus, setFilterStatus] = useState<string>('todos')
   const [filterEmpresa, setFilterEmpresa] = useState<string>('todos')
-
-  const TIPO_LABELS: Record<string, string> = {
-    'abertura_ceo': 'Abertura de CEO',
-    'Abertura de CEO': 'Abertura de CEO',
-    'abertura_cto': 'Abertura de CTO',
-    'Abertura de CTO': 'Abertura de CTO',
-    'validacao': 'Validação',
-    'Validação': 'Validação',
-    'rompimento': 'Rompimento',
-    'Rompimento': 'Rompimento',
-    'padronizacao_caixa': 'Padronização de Caixa',
-    'Padronização de Caixa': 'Padronização de Caixa',
-  }
 
   const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
     aberta: { label: 'Aberta', classes: 'bg-zinc-700/30 text-zinc-300 border-zinc-600/30' },
@@ -78,8 +72,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
 
       // Filtro de tipo de serviço
       if (filterTipo !== 'todos') {
-        const tipoFormatado = TIPO_LABELS[os.tipo_servico] || os.tipo_servico
-        if (tipoFormatado !== filterTipo) return false
+        if (normalizarTipoServico(os.tipo_servico) !== filterTipo) return false
       }
 
       // Filtro de Status
@@ -113,6 +106,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
       'Longitude Final',
       'Metros de Cabo Utilizados',
       'Potencia (dBm)',
+      ...MATERIAIS_LANCAMENTO.map((m) => m.csvHeader),
       'Observacoes',
       'Status',
     ]
@@ -122,7 +116,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
       return [
         new Date(os.created_at).toLocaleDateString('pt-BR'),
         os.os_numero || '',
-        TIPO_LABELS[os.tipo_servico] || os.tipo_servico,
+        getTipoServicoLabel(os.tipo_servico),
         os.cto_numero ? `${os.cto_numero}` : '',
         os.tecnico?.nome || 'Sem técnico',
         os.empresa?.nome || 'N/A',
@@ -133,6 +127,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
         final ? final.lng.toString() : '',
         os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
         os.potencia != null ? os.potencia.toString() : '',
+        ...MATERIAIS_LANCAMENTO.map((m) => (os[m.key] != null ? String(os[m.key]) : '')),
         os.observacoes || '',
         STATUS_STYLES[os.status]?.label || os.status,
       ]
@@ -269,11 +264,11 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
               className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500/50 font-medium"
             >
               <option value="todos">Todos os tipos</option>
-              <option value="Abertura de CTO">🔧 Abertura de CTO</option>
-              <option value="Abertura de CEO">🏢 Abertura de CEO</option>
-              <option value="Validação">✅ Validação</option>
-              <option value="Rompimento">⚡ Rompimento</option>
-              <option value="Padronização de Caixa">📦 Padronização de Caixa</option>
+              {TIPO_SERVICO_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.emojiLabel}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -355,19 +350,9 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            os.tipo_servico === 'rompimento' || os.tipo_servico === 'Rompimento'
-                              ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                              : os.tipo_servico === 'validacao' || os.tipo_servico === 'Validação'
-                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              : os.tipo_servico === 'abertura_ceo' || os.tipo_servico === 'Abertura de CEO'
-                              ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                              : os.tipo_servico === 'padronizacao_caixa' || os.tipo_servico === 'Padronização de Caixa'
-                              ? 'bg-teal-500/10 text-teal-400 border-teal-500/20'
-                              : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                          }`}
+                          className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}
                         >
-                          {TIPO_LABELS[os.tipo_servico] || os.tipo_servico}
+                          {getTipoServicoLabel(os.tipo_servico)}
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-amber-400 font-bold whitespace-nowrap">

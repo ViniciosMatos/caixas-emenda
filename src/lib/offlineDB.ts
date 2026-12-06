@@ -35,6 +35,13 @@ export interface DadosOS {
   observacoes: string | null;
   cor_capilar_alimentacao?: string | null;
   regiao?: string | null;
+  bap?: number | null;
+  parafuso_j?: number | null;
+  alca_pre_moldada?: number | null;
+  olhal?: number | null;
+  dieletrico?: number | null;
+  fecho_dentado?: number | null;
+  fita_aco?: number | null;
 }
 
 export interface OrdemPendente {

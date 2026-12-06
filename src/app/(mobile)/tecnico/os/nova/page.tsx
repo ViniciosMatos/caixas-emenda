@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/utils/supabase/client'
-import { Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Building2 } from 'lucide-react'
+import { Camera, Loader2, CheckCircle2, AlertTriangle, ArrowLeft, WifiOff, Building2, Minus, Plus, Package } from 'lucide-react'
 import { db, fileToBase64, type LocalizacaoOffline } from '@/lib/offlineDB'
 import { useEmpresaAtiva } from '@/contexts/EmpresaAtivaContext'
 import { GpsLocationPicker } from '@/components/mobile/GpsLocationPicker'
@@ -22,6 +22,21 @@ import {
   templateUsesSigla,
   validateTemplateInputs,
 } from '@/lib/padraoCaixa'
+import {
+  MATERIAIS_LANCAMENTO,
+  TIPO_SERVICO_OPTIONS,
+  createDefaultMateriaisFormState,
+  isTipoCeo as checkIsCeo,
+  isTipoCto as checkIsCto,
+  isTipoLancamento as checkIsLancamento,
+  isTipoPadronizacao as checkIsPadronizacao,
+  isTipoRompimento as checkIsRompimento,
+  isTipoTrecho as checkIsTrecho,
+  isTipoValidacao as checkIsValidacao,
+  normalizarTipoServico,
+  type MaterialLancamentoKey,
+  type TipoServicoDB,
+} from '@/lib/servicos'
 
 interface PhotoState {
   file: File | null
@@ -165,6 +180,66 @@ function compressImage(file: File, maxWidth = 1280, maxHeight = 1280, quality = 
   });
 }
 
+function PhotoCaptureField({
+  id,
+  label,
+  alt,
+  state,
+  buttonLabel,
+  withBorder = true,
+  onChange,
+}: {
+  id: string
+  label: string
+  alt: string
+  state: PhotoState
+  buttonLabel: string
+  withBorder?: boolean
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
+}) {
+  return (
+    <div className={withBorder ? 'space-y-2 border-b border-zinc-800 pb-4' : 'space-y-2'}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <Label className="text-sm font-bold text-zinc-300 leading-snug">{label}</Label>
+        {state.preview && (
+          <span className="text-[10px] text-emerald-400 font-bold uppercase shrink-0">Processada</span>
+        )}
+      </div>
+      <div className="flex gap-3 items-center min-w-0">
+        <div className="relative h-16 w-16 min-[380px]:h-20 min-[380px]:w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
+          {state.preview ? (
+            <img src={state.preview} alt={alt} className="h-full w-full object-cover" />
+          ) : (
+            <Camera className="h-6 w-6 text-zinc-700" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <Button
+            type="button"
+            onClick={() => document.getElementById(id)?.click()}
+            className="w-full h-auto min-h-11 py-2.5 px-3 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold rounded-xl border border-zinc-750 active:scale-[0.98] transition-all whitespace-normal text-center leading-tight"
+          >
+            {state.uploading ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-1.5 shrink-0" />
+            ) : (
+              <Camera className="h-4 w-4 mr-1.5 shrink-0" />
+            )}
+            <span>{buttonLabel}</span>
+          </Button>
+          <input
+            id={id}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={onChange}
+            className="hidden"
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function NovaOS() {
   const router = useRouter()
   const supabase = createClient()
@@ -202,27 +277,17 @@ export default function NovaOS() {
   const [corCapilar, setCorCapilar] = useState('')
   const [observations, setObservations] = useState('')
   const [regiao, setRegiao] = useState<string>('')
-  const TIPO_SERVICO_DB_MAP: Record<string, string> = {
-    'Abertura de CTO': 'abertura_cto',
-    'abertura_cto': 'abertura_cto',
-    'Abertura de CEO': 'abertura_ceo',
-    'abertura_ceo': 'abertura_ceo',
-    'Validação': 'validacao',
-    'validacao': 'validacao',
-    'Rompimento': 'rompimento',
-    'rompimento': 'rompimento',
-    'Padronização de Caixa': 'padronizacao_caixa',
-    'padronizacao_caixa': 'padronizacao_caixa',
-  }
-
-  const [tipoServico, setTipoServico] = useState<string>('abertura_cto')
+  const [materiais, setMateriais] = useState<Record<MaterialLancamentoKey, string>>(createDefaultMateriaisFormState)
+  const [tipoServico, setTipoServico] = useState<TipoServicoDB>('abertura_cto')
 
   // Helpers de verificação do tipo de serviço
-  const isRompimento = tipoServico === 'Rompimento' || tipoServico === 'rompimento'
-  const isCeo = tipoServico === 'Abertura de CEO' || tipoServico === 'abertura_ceo'
-  const isValidacao = tipoServico === 'Validação' || tipoServico === 'validacao'
-  const isCto = tipoServico === 'Abertura de CTO' || tipoServico === 'abertura_cto'
-  const isPadronizacao = tipoServico === 'Padronização de Caixa' || tipoServico === 'padronizacao_caixa'
+  const isRompimento = checkIsRompimento(tipoServico)
+  const isLancamento = checkIsLancamento(tipoServico)
+  const isTrecho = checkIsTrecho(tipoServico)
+  const isCeo = checkIsCeo(tipoServico)
+  const isValidacao = checkIsValidacao(tipoServico)
+  const isCto = checkIsCto(tipoServico)
+  const isPadronizacao = checkIsPadronizacao(tipoServico)
 
   const activeTemplate = isCeo ? ceoTemplate : ctoTemplate
   const activeUsesSigla = templateUsesSigla(activeTemplate)
@@ -272,6 +337,18 @@ export default function NovaOS() {
     }
   }
 
+  function updateMaterial(key: MaterialLancamentoKey, rawVal: string) {
+    const clean = rawVal.replace(/\D/g, '')
+    setMateriais((prev) => ({ ...prev, [key]: clean === '' ? '' : String(parseInt(clean, 10)) }))
+  }
+
+  function stepMaterial(key: MaterialLancamentoKey, delta: number) {
+    setMateriais((prev) => {
+      const current = parseInt(prev[key] || '0', 10) || 0
+      return { ...prev, [key]: String(Math.max(0, current + delta)) }
+    })
+  }
+
   // Limpa campos dependentes de empresa ao alternar entre provedores
   useEffect(() => {
     const currentId = empresaAtiva?.id || ''
@@ -300,7 +377,7 @@ export default function NovaOS() {
           return;
         }
         const restoredTipo = draft.tipoServico
-          ? (TIPO_SERVICO_DB_MAP[draft.tipoServico] || draft.tipoServico)
+          ? normalizarTipoServico(draft.tipoServico)
           : tipoServico
         if (draft.tipoServico) {
           setTipoServico(restoredTipo)
@@ -336,6 +413,9 @@ export default function NovaOS() {
         if (draft.corCapilar !== undefined) setCorCapilar(draft.corCapilar);
         if (draft.regiao !== undefined) setRegiao(draft.regiao);
         if (draft.observations) setObservations(draft.observations);
+        if (draft.materiais && typeof draft.materiais === 'object') {
+          setMateriais({ ...createDefaultMateriaisFormState(), ...draft.materiais });
+        }
         if (draft.fotoPosteFile) setFotoPoste({ file: draft.fotoPosteFile, preview: URL.createObjectURL(draft.fotoPosteFile), uploading: false, url: null });
         if (draft.fotoAbertaFile) setFotoAberta({ file: draft.fotoAbertaFile, preview: URL.createObjectURL(draft.fotoAbertaFile), uploading: false, url: null });
         if (draft.fotoFechadaFile) setFotoFechada({ file: draft.fotoFechadaFile, preview: URL.createObjectURL(draft.fotoFechadaFile), uploading: false, url: null });
@@ -352,7 +432,8 @@ export default function NovaOS() {
 
   // Auto-save draft to IndexedDB when fields change
   useEffect(() => {
-    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !latFinal && !lngFinal && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file && !fotoAntes.file && !fotoDepois.file) {
+    const hasMateriaisChanged = Object.values(materiais).some((v) => v !== '0' && v !== '');
+    if (!tipoServico && !ctoNumero && !endereco && !bairro && !lat && !lng && !latFinal && !lngFinal && !metrosCabo && !potencia && !corCapilar && !observations && !regiao && !hasMateriaisChanged && !fotoPoste.file && !fotoAberta.file && !fotoFechada.file && !fotoContexto.file && !fotoCaboInicial.file && !fotoCaboFinal.file && !fotoAntes.file && !fotoDepois.file) {
       return;
     }
 
@@ -373,6 +454,7 @@ export default function NovaOS() {
       corCapilar,
       regiao,
       observations,
+      materiais,
       fotoPosteFile: fotoPoste.file,
       fotoAbertaFile: fotoAberta.file,
       fotoFechadaFile: fotoFechada.file,
@@ -384,7 +466,7 @@ export default function NovaOS() {
     };
 
     saveDraft('current_draft', draftData);
-  }, [empresaId, tipoServico, selectedCeoRegiaoId, slotNums, ctoNumero, endereco, bairro, lat, lng, latFinal, lngFinal, metrosCabo, potencia, corCapilar, regiao, observations, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
+  }, [empresaId, tipoServico, selectedCeoRegiaoId, slotNums, ctoNumero, endereco, bairro, lat, lng, latFinal, lngFinal, metrosCabo, potencia, corCapilar, regiao, observations, materiais, fotoPoste.file, fotoAberta.file, fotoFechada.file, fotoContexto.file, fotoCaboInicial.file, fotoCaboFinal.file, fotoAntes.file, fotoDepois.file]);
 
   // Compressão e preview da imagem
   async function handlePhotoChange(
@@ -453,6 +535,7 @@ export default function NovaOS() {
     setCorCapilar('')
     setRegiao('')
     setObservations('')
+    setMateriais(createDefaultMateriaisFormState())
     setGpsAccuracy(null)
     setGpsAccuracyFinal(null)
     setFotoPoste({ file: null, preview: null, uploading: false, url: null })
@@ -474,7 +557,7 @@ export default function NovaOS() {
 
     // CTO/CEO obrigatória apenas para abertura e validação
     let finalCtoNumero = ctoNumero.trim()
-    if (!isRompimento && !isPadronizacao) {
+    if (!isTrecho && !isPadronizacao) {
       if (activeTemplate) {
         if (activeUsesSigla && !activeSigla) {
           setErrorMsg('Selecione uma região com sigla configurada para montar o código.')
@@ -496,7 +579,7 @@ export default function NovaOS() {
         )
         return
       }
-    } else if (isRompimento && activeTemplate) {
+    } else if (isTrecho && activeTemplate) {
       if (slotNums.some((v) => v.trim().length > 0)) {
         finalCtoNumero = buildValueFromTemplate(activeTemplate, slotNums, activeSigla)
       }
@@ -519,19 +602,19 @@ export default function NovaOS() {
 
     if (lat == null || lng == null) {
       setErrorMsg(
-        isRompimento
+        isTrecho
           ? 'É obrigatório capturar a localização inicial do cabo por GPS.'
           : 'É obrigatório capturar a geolocalização por GPS.'
       )
       return
     }
 
-    if (isRompimento && (latFinal == null || lngFinal == null)) {
-      setErrorMsg('Para rompimento, é obrigatório capturar a localização final do cabo por GPS.')
+    if (isTrecho && (latFinal == null || lngFinal == null)) {
+      setErrorMsg(`Para ${isLancamento ? 'lançamento' : 'rompimento'}, é obrigatório capturar a localização final do cabo por GPS.`)
       return
     }
 
-    // Metragem obrigatória apenas para CTO e Rompimento (não para CEO, Validação nem Padronização)
+    // Metragem obrigatória apenas para CTO, Rompimento e Lançamento (não para CEO, Validação nem Padronização)
     if (!isCeo && !isValidacao && !isPadronizacao) {
       if (!metrosCabo || parseFloat(metrosCabo) < 0) {
         setErrorMsg('Informe a metragem de cabo utilizada (obrigatório).')
@@ -539,12 +622,34 @@ export default function NovaOS() {
       }
     }
 
-    // Potência obrigatória apenas quando NÃO for CEO nem Padronização
-    if (!isCeo && !isPadronizacao) {
+    // Potência obrigatória apenas quando NÃO for CEO, Padronização, Rompimento nem Lançamento
+    if (!isCeo && !isPadronizacao && !isTrecho) {
       const parsedPotencia = parseFloat(potencia.replace(',', '.'))
       if (!potencia.trim() || isNaN(parsedPotencia) || parsedPotencia < 0) {
         setErrorMsg('Informe o valor da potência aferida (obrigatório e deve ser maior ou igual a 0).')
         return
+      }
+    }
+
+    // Validação dos 7 materiais inteiros para Lançamento
+    const materiaisPayload: Record<MaterialLancamentoKey, number | null> = {
+      bap: null,
+      parafuso_j: null,
+      alca_pre_moldada: null,
+      olhal: null,
+      dieletrico: null,
+      fecho_dentado: null,
+      fita_aco: null,
+    }
+    if (isLancamento) {
+      for (const item of MATERIAIS_LANCAMENTO) {
+        const raw = (materiais[item.key] ?? '').trim()
+        const parsed = raw === '' ? 0 : Number(raw)
+        if (!Number.isInteger(parsed) || parsed < 0) {
+          setErrorMsg(`Quantidade inválida para "${item.label}". Informe um número inteiro maior ou igual a 0.`)
+          return
+        }
+        materiaisPayload[item.key] = parsed
       }
     }
 
@@ -554,9 +659,9 @@ export default function NovaOS() {
         setErrorMsg('Para Padronização de Caixa, informe as fotos de Antes e Depois do serviço.')
         return
       }
-    } else if (isRompimento) {
+    } else if (isTrecho) {
       if (!fotoCaboInicial.file || !fotoCaboFinal.file) {
-        setErrorMsg('Para rompimento, informe as fotos do Cabo Inicial e Cabo Final.')
+        setErrorMsg(`Para ${isLancamento ? 'lançamento' : 'rompimento'}, informe as fotos do Cabo Inicial e Cabo Final.`)
         return
       }
     } else if (isCeo) {
@@ -587,9 +692,14 @@ export default function NovaOS() {
 
     setSubmitting(true)
 
-    const finalCorCapilar = (corCapilar && corCapilar !== 'sem_cor' && corCapilar.toLowerCase() !== 'sem cor') ? corCapilar.trim() : null
+    const finalCorCapilar = (!isPadronizacao && !isTrecho && corCapilar && corCapilar !== 'sem_cor' && corCapilar.toLowerCase() !== 'sem cor')
+      ? corCapilar.trim()
+      : null
+    const finalPotencia = (!isCeo && !isPadronizacao && !isTrecho && potencia)
+      ? parseFloat(potencia.replace(',', '.'))
+      : null
 
-    const localizacoesToSave: LocalizacaoOffline[] = isRompimento
+    const localizacoesToSave: LocalizacaoOffline[] = isTrecho
       ? [
           { tipo: 'cabo_inicial', lat: lat!, lng: lng!, precisao_gps: gpsAccuracy },
           { tipo: 'cabo_final', lat: latFinal!, lng: lngFinal!, precisao_gps: gpsAccuracyFinal },
@@ -623,7 +733,7 @@ export default function NovaOS() {
               { file: fotoAntes.file!, categoria: 'antes' },
               { file: fotoDepois.file!, categoria: 'depois' },
             ]
-            : isRompimento
+            : isTrecho
             ? [
               { file: fotoCaboInicial.file!, categoria: 'cabo_inicial' },
               { file: fotoCaboFinal.file!, categoria: 'cabo_final' },
@@ -655,7 +765,7 @@ export default function NovaOS() {
         await db.ordens_pendentes.add({
           localId: osId,
           dados_os: {
-            tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
+            tipo_servico: normalizarTipoServico(tipoServico),
             cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
             os_numero: osNumeroAuto,
             empresa_id: empresaId,
@@ -663,8 +773,9 @@ export default function NovaOS() {
             bairro: bairro.trim(),
             tecnico_id: tecnicoId,
             metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
-            potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-            cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
+            potencia: finalPotencia,
+            cor_capilar_alimentacao: finalCorCapilar,
+            ...materiaisPayload,
             observacoes: observations || null,
             regiao: finalRegiao,
           },
@@ -749,7 +860,7 @@ export default function NovaOS() {
       const createRes = await createTecnicoOS({
         os: {
           id: osId,
-          tipo_servico: TIPO_SERVICO_DB_MAP[tipoServico] || tipoServico,
+          tipo_servico: normalizarTipoServico(tipoServico),
           cto_numero: isPadronizacao ? null : (finalCtoNumero || null),
           os_numero: osNumeroAuto,
           empresa_id: empresaId,
@@ -758,8 +869,9 @@ export default function NovaOS() {
           status: 'concluida',
           closed_at: now.toISOString(),
           metros_cabo_utilizados: (isCeo || isValidacao || isPadronizacao) ? 0 : parseFloat(metrosCabo),
-          potencia: (isCeo || isPadronizacao) ? null : (potencia ? parseFloat(potencia.replace(',', '.')) : null),
-          cor_capilar_alimentacao: isPadronizacao ? null : finalCorCapilar,
+          potencia: finalPotencia,
+          cor_capilar_alimentacao: finalCorCapilar,
+          ...materiaisPayload,
           observacoes: observations || null,
           regiao: finalRegiao,
         },
@@ -780,7 +892,7 @@ export default function NovaOS() {
             { state: fotoAntes, category: 'antes' },
             { state: fotoDepois, category: 'depois' },
           ]
-          : isRompimento
+          : isTrecho
           ? [
             { state: fotoCaboInicial, category: 'cabo_inicial' },
             { state: fotoCaboFinal, category: 'cabo_final' },
@@ -851,25 +963,35 @@ export default function NovaOS() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       {/* Botão Voltar */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
         <Link
           href="/tecnico"
-          className="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 active:scale-95 transition-all"
+          className="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-bold text-sm bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 active:scale-95 transition-all shrink-0"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Voltar</span>
         </Link>
-        <h2 className="text-lg font-black text-white">
-          {isPadronizacao ? 'Padronização de Caixa' : isRompimento ? 'Registrar Rompimento' : isValidacao ? 'Registrar Validação' : isCeo ? 'Abertura de CEO' : 'Nova Instalação'}
+        <h2 className="text-lg font-black text-white min-w-0 leading-tight">
+          {isPadronizacao
+            ? 'Padronização de Caixa'
+            : isLancamento
+              ? 'Registrar Lançamento'
+              : isRompimento
+                ? 'Registrar Rompimento'
+                : isValidacao
+                  ? 'Registrar Validação'
+                  : isCeo
+                    ? 'Abertura de CEO'
+                    : 'Nova Instalação'}
         </h2>
       </div>
 
       {/* Empresa Ativa vinculada à O.S. */}
-      <div className="flex items-center gap-2.5 p-3 bg-zinc-900/90 border border-zinc-800 rounded-xl">
+      <div className="flex items-center gap-2.5 p-3 bg-zinc-900/90 border border-zinc-800 rounded-xl min-w-0">
         <Building2 className="h-4 w-4 text-cyan-400 shrink-0" />
-        <span className="text-xs text-zinc-400">
+        <span className="text-xs text-zinc-400 min-w-0 truncate">
           Empresa da O.S.: <strong className="text-zinc-100 font-bold">{empresaAtiva?.nome || 'Carregando...'}</strong>
         </span>
       </div>
@@ -901,24 +1023,30 @@ export default function NovaOS() {
                 id="tipo_servico"
                 value={tipoServico}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = normalizarTipoServico(e.target.value)
                   setTipoServico(val)
                   setCtoNumero('')
                   setSlotNums([])
                   setRegiao('')
-                  if (val !== 'rompimento' && val !== 'Rompimento') {
+                  if (!checkIsTrecho(val)) {
                     setLatFinal(null)
                     setLngFinal(null)
                     setGpsAccuracyFinal(null)
+                  } else {
+                    setPotencia('')
+                    setCorCapilar('')
                   }
-                  if (val === 'abertura_ceo' || val === 'Abertura de CEO') {
+                  if (val !== 'lancamento') {
+                    setMateriais(createDefaultMateriaisFormState())
+                  }
+                  if (val === 'abertura_ceo') {
                     setPotencia('')
                     setMetrosCabo('')
                     setCorCapilar('')
                     setFotoContexto({ file: null, preview: null, uploading: false, url: null })
-                  } else if (val === 'validacao' || val === 'Validação') {
+                  } else if (val === 'validacao') {
                     setMetrosCabo('')
-                  } else if (val === 'padronizacao_caixa' || val === 'Padronização de Caixa') {
+                  } else if (val === 'padronizacao_caixa') {
                     setCtoNumero('')
                     setSlotNums([])
                     setPotencia('')
@@ -932,11 +1060,11 @@ export default function NovaOS() {
                 }}
                 className="flex h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
-                <option value="abertura_cto">Abertura de CTO</option>
-                <option value="abertura_ceo">Abertura de CEO</option>
-                <option value="validacao">Validação</option>
-                <option value="rompimento">Rompimento</option>
-                <option value="padronizacao_caixa">Padronização de Caixa</option>
+                {TIPO_SERVICO_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -982,12 +1110,12 @@ export default function NovaOS() {
             )}
 
             {!isPadronizacao && (<div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <Label className="text-sm font-bold text-zinc-300">
-                  {isCeo ? 'Número / Nome da CEO' : 'Número / Nome da CTO'}{!isRompimento ? ' *' : ' (opcional)'}
+                  {isCeo ? 'Número / Nome da CEO' : 'Número / Nome da CTO'}{!isTrecho ? ' *' : ' (opcional)'}
                 </Label>
                 {activeTemplate && (
-                  <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-md break-all">
                     Padrão: {formatTemplateExample(activeTemplate, activeSigla || 'SIGLA')}
                   </span>
                 )}
@@ -999,7 +1127,7 @@ export default function NovaOS() {
                   <Label className="text-xs font-semibold text-zinc-400">
                     Local da CEO *
                   </Label>
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
                     {regioesCeo.map((regItem) => {
                       const active = selectedCeoRegiao?.id === regItem.id
                       return (
@@ -1007,7 +1135,7 @@ export default function NovaOS() {
                           key={regItem.id}
                           type="button"
                           onClick={() => handleSelectCeoRegiao(regItem)}
-                          className={`h-10 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 px-2 ${
+                          className={`min-h-10 py-1.5 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center min-w-0 w-full ${
                             active
                               ? 'bg-cyan-600 text-white shadow-md shadow-cyan-900/40'
                               : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
@@ -1084,8 +1212,8 @@ export default function NovaOS() {
             </div>)}
 
             {/* Endereço e Bairro */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-2">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5">
+              <div className="space-y-2 min-w-0">
                 <Label htmlFor="endereco" className="text-sm font-bold text-zinc-300">
                   Endereço *
                 </Label>
@@ -1099,7 +1227,7 @@ export default function NovaOS() {
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 min-w-0">
                 <Label htmlFor="bairro" className="text-sm font-bold text-zinc-300">
                   Bairro *
                 </Label>
@@ -1115,7 +1243,7 @@ export default function NovaOS() {
             </div>
 
             {/* GPS Localização */}
-            {isRompimento ? (
+            {isTrecho ? (
               <div className="space-y-4 border-t border-zinc-800/80 pt-2">
                 <GpsLocationPicker
                   mapId="map-inicial"
@@ -1161,11 +1289,11 @@ export default function NovaOS() {
               />
             )}
 
-            {/* Cabos Utilizados (Metros) - Oculto para CEO e Validação */}
+            {/* Cabos Utilizados (Metros) - Oculto para CEO, Validação e Padronização */}
             {!isCeo && !isValidacao && !isPadronizacao && (
               <div className="space-y-2">
                 <Label htmlFor="metros_cabo" className="text-sm font-bold text-zinc-300">
-                  {isRompimento ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
+                  {isTrecho ? 'Metragem do Trecho (Metros) *' : 'Cabos Utilizados (Metros) *'}
                 </Label>
                 <Input
                   id="metros_cabo"
@@ -1180,13 +1308,80 @@ export default function NovaOS() {
                   className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
                 />
                 <p className="text-[11px] text-zinc-500">
-                  {isRompimento ? 'Informe a metragem total do trecho rompido.' : 'Informe a metragem de cabo utilizada na instalação.'}
+                  {isLancamento
+                    ? 'Informe a metragem total do trecho lançado.'
+                    : isRompimento
+                      ? 'Informe a metragem total do trecho rompido.'
+                      : 'Informe a metragem de cabo utilizada na instalação.'}
                 </p>
               </div>
             )}
 
-            {/* Potência do Sinal (dBm) - Oculto e não aplicável para CEO */}
-            {!isCeo && !isPadronizacao && (
+            {/* Materiais Utilizados (Apenas Lançamento) */}
+            {isLancamento && (
+              <div className="space-y-3 border-t border-zinc-800/80 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-sm font-bold text-zinc-300 flex items-center gap-1.5 min-w-0">
+                    <Package className="h-4 w-4 text-indigo-400 shrink-0" />
+                    <span>Materiais Utilizados (Contagem Individual)</span>
+                  </Label>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-md shrink-0">
+                    Unidades
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {MATERIAIS_LANCAMENTO.map((item) => {
+                    const currentVal = parseInt(materiais[item.key] || '0', 10) || 0
+                    return (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between gap-2 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 min-w-0"
+                      >
+                        <Label
+                          htmlFor={`mat-${item.key}`}
+                          className="text-xs font-bold text-zinc-200 leading-tight flex-1 min-w-0"
+                        >
+                          {item.label}
+                        </Label>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => stepMaterial(item.key, -1)}
+                            disabled={currentVal <= 0}
+                            className="h-9 w-9 shrink-0 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-300 flex items-center justify-center active:scale-95 disabled:opacity-35"
+                            aria-label={`Diminuir ${item.label}`}
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <Input
+                            id={`mat-${item.key}`}
+                            type="number"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            min={0}
+                            step={1}
+                            value={materiais[item.key]}
+                            onChange={(e) => updateMaterial(item.key, e.target.value)}
+                            className="w-14 h-9 text-center bg-zinc-900 border-zinc-750 text-zinc-100 font-mono font-bold text-sm p-0 rounded-lg shrink-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => stepMaterial(item.key, 1)}
+                            className="h-9 w-9 shrink-0 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-indigo-400 flex items-center justify-center active:scale-95"
+                            aria-label={`Aumentar ${item.label}`}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Potência do Sinal (dBm) - Oculto para CEO, Padronização, Rompimento e Lançamento */}
+            {!isCeo && !isPadronizacao && !isTrecho && (
               <div className="space-y-2">
                 <Label htmlFor="potencia" className="text-sm font-bold text-zinc-300">
                   Potência (dBm) *
@@ -1200,7 +1395,7 @@ export default function NovaOS() {
                   value={potencia}
                   onChange={(e) => setPotencia(e.target.value)}
                   placeholder="Ex: 19.50 ou 22.3"
-                  required={!isCeo}
+                  required={!isCeo && !isPadronizacao && !isTrecho}
                   className="h-12 bg-zinc-950 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 font-medium"
                 />
                 <p className="text-[11px] text-zinc-500">
@@ -1209,8 +1404,8 @@ export default function NovaOS() {
               </div>
             )}
 
-            {/* Cor do Capilar de Alimentação */}
-            {!isPadronizacao && (<div className="space-y-2">
+            {/* Cor do Capilar de Alimentação - Oculto para Padronização, Rompimento e Lançamento */}
+            {!isPadronizacao && !isTrecho && (<div className="space-y-2">
               <Label htmlFor="cor_capilar" className="text-sm font-bold text-zinc-300">
                 Cor do Capilar de Alimentação
               </Label>
@@ -1266,208 +1461,83 @@ export default function NovaOS() {
 
             {isPadronizacao ? (
               <>
-                {/* Foto Antes */}
-                <div className="space-y-2 border-b border-zinc-800 pb-4">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">1. Foto Antes do Serviço *</Label>
-                    {fotoAntes.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoAntes.preview ? (
-                        <img src={fotoAntes.preview} alt="Antes" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-antes')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoAntes.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Foto Antes do Serviço
-                      </Button>
-                      <input id="input-foto-antes" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoAntes)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Foto Depois */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">2. Foto Depois do Serviço *</Label>
-                    {fotoDepois.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoDepois.preview ? (
-                        <img src={fotoDepois.preview} alt="Depois" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-depois')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoDepois.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Foto Depois do Serviço
-                      </Button>
-                      <input id="input-foto-depois" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoDepois)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
+                <PhotoCaptureField
+                  id="input-foto-antes"
+                  label="1. Foto Antes do Serviço *"
+                  alt="Antes"
+                  state={fotoAntes}
+                  buttonLabel="Foto Antes do Serviço"
+                  onChange={(e) => handlePhotoChange(e, setFotoAntes)}
+                />
+                <PhotoCaptureField
+                  id="input-foto-depois"
+                  label="2. Foto Depois do Serviço *"
+                  alt="Depois"
+                  state={fotoDepois}
+                  buttonLabel="Foto Depois do Serviço"
+                  withBorder={false}
+                  onChange={(e) => handlePhotoChange(e, setFotoDepois)}
+                />
               </>
-            ) : isRompimento ? (
+            ) : isTrecho ? (
               <>
-                {/* Cabo Inicial */}
-                <div className="space-y-2 border-b border-zinc-800 pb-4">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">1. Foto do Cabo Inicial *</Label>
-                    {fotoCaboInicial.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoCaboInicial.preview ? (
-                        <img src={fotoCaboInicial.preview} alt="Cabo Inicial" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-cabo-inicial')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoCaboInicial.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Foto do Cabo Inicial
-                      </Button>
-                      <input id="input-foto-cabo-inicial" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoCaboInicial)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cabo Final */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">2. Foto do Cabo Final *</Label>
-                    {fotoCaboFinal.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoCaboFinal.preview ? (
-                        <img src={fotoCaboFinal.preview} alt="Cabo Final" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-cabo-final')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoCaboFinal.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Foto do Cabo Final
-                      </Button>
-                      <input id="input-foto-cabo-final" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoCaboFinal)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
+                <PhotoCaptureField
+                  id="input-foto-cabo-inicial"
+                  label="1. Foto do Cabo Inicial *"
+                  alt="Cabo Inicial"
+                  state={fotoCaboInicial}
+                  buttonLabel="Foto do Cabo Inicial"
+                  onChange={(e) => handlePhotoChange(e, setFotoCaboInicial)}
+                />
+                <PhotoCaptureField
+                  id="input-foto-cabo-final"
+                  label="2. Foto do Cabo Final *"
+                  alt="Cabo Final"
+                  state={fotoCaboFinal}
+                  buttonLabel="Foto do Cabo Final"
+                  withBorder={false}
+                  onChange={(e) => handlePhotoChange(e, setFotoCaboFinal)}
+                />
               </>
             ) : (
               <>
-                {/* Foto Poste — sempre */}
-                <div className="space-y-2 border-b border-zinc-800 pb-4">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">1. Foto do Poste *</Label>
-                    {fotoPoste.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoPoste.preview ? (
-                        <img src={fotoPoste.preview} alt="Poste" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-poste')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoPoste.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Tirar Foto do Poste
-                      </Button>
-                      <input id="input-foto-poste" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoPoste)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Foto Caixa Aberta — apenas Abertura de CTO */}
+                <PhotoCaptureField
+                  id="input-foto-poste"
+                  label="1. Foto do Poste *"
+                  alt="Poste"
+                  state={fotoPoste}
+                  buttonLabel="Tirar Foto do Poste"
+                  onChange={(e) => handlePhotoChange(e, setFotoPoste)}
+                />
                 {isCto && (
-                  <div className="space-y-2 border-b border-zinc-800 pb-4">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm font-bold text-zinc-300">2. Foto da Caixa Aberta (Fusão/Splitter) *</Label>
-                      {fotoAberta.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                    </div>
-                    <div className="flex gap-3 items-center">
-                      <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                        {fotoAberta.preview ? (
-                          <img src={fotoAberta.preview} alt="Caixa Aberta" className="h-full w-full object-cover" />
-                        ) : (
-                          <Camera className="h-6 w-6 text-zinc-700" />
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <Button type="button" onClick={() => document.getElementById('input-foto-aberta')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                          {fotoAberta.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                          Tirar Foto Interna
-                        </Button>
-                        <input id="input-foto-aberta" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoAberta)} className="hidden" />
-                      </div>
-                    </div>
-                  </div>
+                  <PhotoCaptureField
+                    id="input-foto-aberta"
+                    label="2. Foto da Caixa Aberta (Fusão/Splitter) *"
+                    alt="Caixa Aberta"
+                    state={fotoAberta}
+                    buttonLabel="Tirar Foto Interna"
+                    onChange={(e) => handlePhotoChange(e, setFotoAberta)}
+                  />
                 )}
-
-                {/* Foto Caixa Fechada — sempre */}
-                <div className="space-y-2 border-b border-zinc-800 pb-4">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-bold text-zinc-300">
-                      {isCto ? '3.' : '2.'} Foto da Caixa Fechada (Identificação) *
-                    </Label>
-                    {fotoFechada.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                      {fotoFechada.preview ? (
-                        <img src={fotoFechada.preview} alt="Caixa Fechada" className="h-full w-full object-cover" />
-                      ) : (
-                        <Camera className="h-6 w-6 text-zinc-700" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <Button type="button" onClick={() => document.getElementById('input-foto-fechada')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                        {fotoFechada.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                        Tirar Foto Externa
-                      </Button>
-                      <input id="input-foto-fechada" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoFechada)} className="hidden" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Foto Potência — oculta para CEO */}
+                <PhotoCaptureField
+                  id="input-foto-fechada"
+                  label={`${isCto ? '3.' : '2.'} Foto da Caixa Fechada (Identificação) *`}
+                  alt="Caixa Fechada"
+                  state={fotoFechada}
+                  buttonLabel="Tirar Foto Externa"
+                  withBorder={!isCeo}
+                  onChange={(e) => handlePhotoChange(e, setFotoFechada)}
+                />
                 {!isCeo && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm font-bold text-zinc-300">
-                        {isCto ? '4.' : '3.'} Foto da Potência da Caixa *
-                      </Label>
-                      {fotoContexto.preview && <span className="text-[10px] text-emerald-400 font-bold uppercase">Processada</span>}
-                    </div>
-                    <div className="flex gap-3 items-center">
-                      <div className="relative h-20 w-20 shrink-0 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden">
-                        {fotoContexto.preview ? (
-                          <img src={fotoContexto.preview} alt="Potência da Caixa" className="h-full w-full object-cover" />
-                        ) : (
-                          <Camera className="h-6 w-6 text-zinc-700" />
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <Button type="button" onClick={() => document.getElementById('input-foto-contexto')?.click()} className="w-full h-11 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-bold px-4 rounded-xl border border-zinc-750 active:scale-[0.98] transition-all">
-                          {fotoContexto.uploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                          Tirar Foto da Potência
-                        </Button>
-                        <input id="input-foto-contexto" type="file" accept="image/*" capture="environment" onChange={(e) => handlePhotoChange(e, setFotoContexto)} className="hidden" />
-                      </div>
-                    </div>
-                  </div>
+                  <PhotoCaptureField
+                    id="input-foto-contexto"
+                    label={`${isCto ? '4.' : '3.'} Foto da Potência da Caixa *`}
+                    alt="Potência da Caixa"
+                    state={fotoContexto}
+                    buttonLabel="Tirar Foto da Potência"
+                    withBorder={false}
+                    onChange={(e) => handlePhotoChange(e, setFotoContexto)}
+                  />
                 )}
               </>
             )}
@@ -1487,7 +1557,7 @@ export default function NovaOS() {
         <Button
           type="submit"
           disabled={submitting}
-          className="w-full h-14 bg-cyan-600 hover:bg-cyan-500 text-white font-black text-lg rounded-2xl active:scale-[0.98] transition-all shadow-lg shadow-cyan-900/30 disabled:opacity-50"
+          className="w-full h-auto min-h-14 py-3 px-4 bg-cyan-600 hover:bg-cyan-500 text-white font-black text-base min-[380px]:text-lg rounded-2xl active:scale-[0.98] transition-all shadow-lg shadow-cyan-900/30 disabled:opacity-50 whitespace-normal text-center leading-snug"
         >
           {submitting ? (
             <>
@@ -1497,11 +1567,13 @@ export default function NovaOS() {
           ) : (
             isPadronizacao
               ? 'Registrar Padronização'
-              : isRompimento
-              ? 'Registrar Rompimento'
-              : isValidacao
-                ? 'Registrar Validação'
-                : 'Salvar e Iniciar Instalação'
+              : isLancamento
+                ? 'Registrar Lançamento'
+                : isRompimento
+                  ? 'Registrar Rompimento'
+                  : isValidacao
+                    ? 'Registrar Validação'
+                    : 'Salvar e Iniciar Instalação'
           )}
         </Button>
       </form>
