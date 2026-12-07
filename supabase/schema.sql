@@ -289,30 +289,6 @@ CREATE POLICY "Admins gerenciam regioes"
   USING (public.get_my_role()::TEXT = 'admin')
   WITH CHECK (public.get_my_role()::TEXT = 'admin');
 
-CREATE POLICY "Coordenadores gerenciam regioes da empresa"
-  ON empresa_regioes FOR ALL
-  TO authenticated
-  USING (
-    public.get_my_role()::TEXT = 'coordenador'
-    AND empresa_id = public.get_my_empresa_id()
-  )
-  WITH CHECK (
-    public.get_my_role()::TEXT = 'coordenador'
-    AND empresa_id = public.get_my_empresa_id()
-  );
-
-CREATE POLICY "Coordenadores atualizam propria empresa"
-  ON empresas FOR UPDATE
-  TO authenticated
-  USING (
-    public.get_my_role()::TEXT = 'coordenador'
-    AND id = public.get_my_empresa_id()
-  )
-  WITH CHECK (
-    public.get_my_role()::TEXT = 'coordenador'
-    AND id = public.get_my_empresa_id()
-  );
-
 -- ----------------------------------------
 -- POLÍTICAS: profiles
 -- ----------------------------------------

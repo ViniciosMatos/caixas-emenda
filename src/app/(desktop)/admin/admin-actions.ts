@@ -122,7 +122,6 @@ export async function saveEmpresaPadroes(payload: {
   await saveEmpresaPadroesInDb(client, payload)
 
   revalidatePath('/admin/empresas')
-  revalidatePath('/coordenador/padroes')
   revalidatePath('/tecnico')
   return { success: true }
 }

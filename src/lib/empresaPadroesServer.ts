@@ -10,7 +10,7 @@ export interface SavePadroesParams {
 
 /**
  * Persiste templates de CTO/CEO e regiões de uma empresa no Supabase.
- * Compartilhado entre Admin e Coordenador após autorização específica de cada rota.
+ * Uso exclusivo do painel Admin.
  */
 export async function saveEmpresaPadroesInDb(
   client: SupabaseClient,
