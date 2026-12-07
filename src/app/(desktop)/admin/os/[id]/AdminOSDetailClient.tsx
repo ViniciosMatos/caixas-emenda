@@ -183,6 +183,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
     tipo_servico: normalizarTipoServico(os.tipo_servico),
     endereco: os.endereco || '',
     bairro: os.bairro || '',
+    regiao: os.regiao || '',
     lat: initialPar.inicial ? String(initialPar.inicial.lat) : '',
     lng: initialPar.inicial ? String(initialPar.inicial.lng) : '',
     lat_final: initialPar.final ? String(initialPar.final.lat) : '',
@@ -224,6 +225,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
       tipo_servico: normalizarTipoServico(os.tipo_servico),
       endereco: os.endereco || '',
       bairro: os.bairro || '',
+      regiao: os.regiao || '',
       lat: par.inicial ? String(par.inicial.lat) : '',
       lng: par.inicial ? String(par.inicial.lng) : '',
       lat_final: par.final ? String(par.final.lat) : '',
@@ -342,6 +344,7 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         tipo_servico: tipoNormalizado,
         endereco: formData.endereco.trim(),
         bairro: formData.bairro.trim(),
+        regiao: formData.regiao.trim() || null,
         status: formData.status,
         metros_cabo_utilizados: metrosNumber,
         potencia: isTrechoEdit ? null : potenciaNumber,
@@ -372,13 +375,14 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         .update(payload)
         .eq('id', os.id)
 
-      if (osUpdateError && (osUpdateError.message?.toLowerCase().includes('bairro') || osUpdateError.message?.includes('42703'))) {
-        console.warn('Coluna bairro não encontrada no Supabase, tentando update sem ela:', osUpdateError.message)
-        const payloadSemBairro = { ...payload }
-        delete payloadSemBairro.bairro
+      if (osUpdateError && (osUpdateError.message?.toLowerCase().includes('bairro') || osUpdateError.message?.toLowerCase().includes('regiao') || osUpdateError.message?.includes('42703'))) {
+        console.warn('Coluna bairro/regiao não encontrada no Supabase, tentando update sem elas:', osUpdateError.message)
+        const payloadSemExtra = { ...payload }
+        delete payloadSemExtra.bairro
+        delete payloadSemExtra.regiao
         const retry = await supabase
           .from('ordens_servico')
-          .update(payloadSemBairro)
+          .update(payloadSemExtra)
           .eq('id', os.id)
         osUpdateError = retry.error
       }
@@ -885,6 +889,18 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     />
                   </div>
 
+                  {/* Região */}
+                  <div className="space-y-1.5 md:col-span-1 lg:col-span-1">
+                    <label className="text-zinc-400 text-xs font-bold uppercase tracking-wider block">Região</label>
+                    <input
+                      type="text"
+                      value={formData.regiao}
+                      onChange={(e) => setFormData({ ...formData, regiao: e.target.value })}
+                      placeholder="Ex: Região Sul"
+                      className="w-full h-11 px-3.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
+                    />
+                  </div>
+
                   {/* Materiais Utilizados (Lançamento) */}
                   {isTipoLancamento(formData.tipo_servico) && (
                     <div className="space-y-3 md:col-span-2 lg:col-span-3 border-t border-zinc-800 pt-4">
@@ -1151,6 +1167,11 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
                     <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                   </div>
                   <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
+                  {os.regiao && (
+                    <p className="text-zinc-400 text-xs">
+                      Região: <span className="text-amber-400 font-semibold">{os.regiao}</span>
+                    </p>
+                  )}
                   {os.localizacoes.length > 0 && (
                     <div className="space-y-1">
                       {os.localizacoes.map((loc) => (

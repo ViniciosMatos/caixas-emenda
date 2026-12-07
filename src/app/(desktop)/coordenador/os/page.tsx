@@ -12,6 +12,8 @@ export interface OSRow {
   cto_numero: string | null
   os_numero: string | null
   endereco: string
+  bairro?: string | null
+  regiao?: string | null
   lat?: number | null
   lng?: number | null
   localizacoes?: OSLocalizacao[]
@@ -62,6 +64,8 @@ export default async function OrdensDeServicoPage() {
       cto_numero,
       os_numero,
       endereco,
+      bairro,
+      regiao,
       metros_cabo_utilizados,
       potencia,
       ${MATERIAIS_SELECT_COLUMNS},
@@ -110,6 +114,8 @@ export default async function OrdensDeServicoPage() {
       cto_numero: os.cto_numero,
       os_numero: os.os_numero,
       endereco: os.endereco,
+      bairro: os.bairro || null,
+      regiao: os.regiao || null,
       lat: localizacoes[0]?.lat ?? legacyLat,
       lng: localizacoes[0]?.lng ?? legacyLng,
       localizacoes,

@@ -12,6 +12,7 @@ export interface AdminOSDetail {
   os_numero: string | null
   endereco: string
   bairro?: string | null
+  regiao?: string | null
   lat: number | null
   lng: number | null
   localizacoes: OSLocalizacao[]
@@ -81,6 +82,7 @@ export default async function AdminOSDetailPage({
       os_numero,
       endereco,
       bairro,
+      regiao,
       status,
       metros_cabo_utilizados,
       potencia,
@@ -125,7 +127,7 @@ export default async function AdminOSDetailPage({
       .single()
 
     if (!fallback.error && fallback.data) {
-      os = { ...fallback.data, bairro: '' } as any
+      os = { ...fallback.data, bairro: '', regiao: '' } as any
       error = null
     }
   }
@@ -171,6 +173,7 @@ export default async function AdminOSDetailPage({
     os_numero: os.os_numero,
     endereco: os.endereco,
     bairro: os.bairro || '',
+    regiao: os.regiao || '',
     lat: localizacoes[0]?.lat ?? osLegacyLat,
     lng: localizacoes[0]?.lng ?? osLegacyLng,
     localizacoes,

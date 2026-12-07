@@ -225,6 +225,11 @@ export default function OSDetailClient({ os }: Props) {
                   <h3 className="text-zinc-500 text-xs font-bold uppercase tracking-wider">Endereço</h3>
                 </div>
                 <p className="text-zinc-200 font-medium">{os.endereco}{os.bairro ? ` - ${os.bairro}` : ''}</p>
+                {os.regiao && (
+                  <p className="text-zinc-400 text-xs">
+                    Região: <span className="text-cyan-400 font-semibold">{os.regiao}</span>
+                  </p>
+                )}
                 {os.localizacoes.length > 0 && (
                   <div className="space-y-1">
                     {os.localizacoes.map((loc) => (

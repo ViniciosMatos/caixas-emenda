@@ -9,14 +9,16 @@ import {
   FileSpreadsheet,
   Edit3,
   Filter,
+  Loader2,
 } from 'lucide-react'
 import type { AdminOSRow } from './page'
-import { extrairParLocalizacoes } from '@/lib/localizacoes'
+import { exportOrdensServicoXLSX } from '@/lib/exportOSExcel'
 import {
   MATERIAIS_LANCAMENTO,
   TIPO_SERVICO_OPTIONS,
   getTipoServicoBadgeClasses,
   getTipoServicoLabel,
+  isTipoLancamento,
   normalizarTipoServico,
 } from '@/lib/servicos'
 
@@ -36,6 +38,8 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
   const [filterTipo, setFilterTipo] = useState<string>('todos')
   const [filterStatus, setFilterStatus] = useState<string>('todos')
   const [filterEmpresa, setFilterEmpresa] = useState<string>('todos')
+  const [filterRegiao, setFilterRegiao] = useState<string>('todos')
+  const [exporting, setExporting] = useState(false)
 
   const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
     aberta: { label: 'Aberta', classes: 'bg-zinc-700/30 text-zinc-300 border-zinc-600/30' },
@@ -44,23 +48,39 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
     concluida: { label: 'Concluída', classes: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
   }
 
+  const regioesDisponiveis = useMemo(() => {
+    const set = new Set<string>()
+    ordens.forEach((os) => {
+      if (os.regiao?.trim()) set.add(os.regiao.trim())
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [ordens])
+
   // Filtrar ordens com base nos critérios
   const filtered = useMemo(() => {
     return ordens.filter((os) => {
-      // Filtro de texto
       if (searchText.trim()) {
         const q = searchText.toLowerCase()
         const matchCto = os.cto_numero?.toLowerCase().includes(q)
         const matchTecnico = os.tecnico?.nome?.toLowerCase().includes(q)
         const matchOs = os.os_numero?.toLowerCase().includes(q)
         const matchEndereco = os.endereco?.toLowerCase().includes(q)
+        const matchBairro = os.bairro?.toLowerCase().includes(q)
+        const matchRegiao = os.regiao?.toLowerCase().includes(q)
         const matchEmpresa = os.empresa?.nome?.toLowerCase().includes(q)
-        if (!matchCto && !matchTecnico && !matchOs && !matchEndereco && !matchEmpresa) {
+        if (
+          !matchCto &&
+          !matchTecnico &&
+          !matchOs &&
+          !matchEndereco &&
+          !matchBairro &&
+          !matchRegiao &&
+          !matchEmpresa
+        ) {
           return false
         }
       }
 
-      // Filtro de período
       if (dateFrom) {
         const osDate = new Date(os.created_at).toISOString().slice(0, 10)
         if (osDate < dateFrom) return false
@@ -70,92 +90,38 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
         if (osDate > dateTo) return false
       }
 
-      // Filtro de tipo de serviço
       if (filterTipo !== 'todos') {
         if (normalizarTipoServico(os.tipo_servico) !== filterTipo) return false
       }
 
-      // Filtro de Status
       if (filterStatus !== 'todos') {
         if (os.status !== filterStatus) return false
       }
 
-      // Filtro de Empresa
       if (filterEmpresa !== 'todos') {
         if (os.empresa?.id !== filterEmpresa && os.empresa?.nome !== filterEmpresa) return false
       }
 
+      if (filterRegiao !== 'todos') {
+        if ((os.regiao || '').trim() !== filterRegiao) return false
+      }
+
       return true
     })
-  }, [ordens, searchText, dateFrom, dateTo, filterTipo, filterStatus, filterEmpresa])
+  }, [ordens, searchText, dateFrom, dateTo, filterTipo, filterStatus, filterEmpresa, filterRegiao])
 
-  function handleExportExcel() {
-    if (filtered.length === 0) return
-
-    const headers = [
-      'Data',
-      'OS Numero',
-      'Tipo de Servico',
-      'CTO/CEO',
-      'Tecnico',
-      'Provedor',
-      'Endereco',
-      'Latitude',
-      'Longitude',
-      'Latitude Final',
-      'Longitude Final',
-      'Metros de Cabo Utilizados',
-      'Potencia (dBm)',
-      ...MATERIAIS_LANCAMENTO.map((m) => m.csvHeader),
-      'Observacoes',
-      'Status',
-    ]
-
-    const rows = filtered.map((os) => {
-      const { inicial, final } = extrairParLocalizacoes(os.localizacoes, os.lat, os.lng, os.tipo_servico)
-      return [
-        new Date(os.created_at).toLocaleDateString('pt-BR'),
-        os.os_numero || '',
-        getTipoServicoLabel(os.tipo_servico),
-        os.cto_numero ? `${os.cto_numero}` : '',
-        os.tecnico?.nome || 'Sem técnico',
-        os.empresa?.nome || 'N/A',
-        os.endereco || '',
-        inicial ? inicial.lat.toString() : '',
-        inicial ? inicial.lng.toString() : '',
-        final ? final.lat.toString() : '',
-        final ? final.lng.toString() : '',
-        os.metros_cabo_utilizados != null ? os.metros_cabo_utilizados.toString() : '',
-        os.potencia != null ? os.potencia.toString() : '',
-        ...MATERIAIS_LANCAMENTO.map((m) => (os[m.key] != null ? String(os[m.key]) : '')),
-        os.observacoes || '',
-        STATUS_STYLES[os.status]?.label || os.status,
-      ]
-    })
-
-    const csvContent = [
-      headers.join(';'),
-      ...rows.map((row) =>
-        row
-          .map((val) => {
-            const cleaned = String(val).replace(/"/g, '""')
-            return `"${cleaned}"`
-          })
-          .join(';')
-      ),
-    ].join('\n')
-
-    const blob = new Blob([new Uint8Array([0xef, 0xbb, 0xbf]), csvContent], {
-      type: 'text/csv;charset=utf-8;',
-    })
-
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.setAttribute('href', url)
-    link.setAttribute('download', `admin_ordens_servico_${new Date().toISOString().slice(0, 10)}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  async function handleExportExcel() {
+    if (filtered.length === 0 || exporting) return
+    setExporting(true)
+    try {
+      await exportOrdensServicoXLSX({
+        rows: filtered,
+        includeEmpresa: true,
+        filenamePrefix: 'admin_ordens_servico',
+      })
+    } finally {
+      setExporting(false)
+    }
   }
 
   function handleResetFilters() {
@@ -165,6 +131,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
     setFilterTipo('todos')
     setFilterStatus('todos')
     setFilterEmpresa('todos')
+    setFilterRegiao('todos')
   }
 
   return (
@@ -186,10 +153,20 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
         {filtered.length > 0 && (
           <button
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm px-4 py-2.5 rounded-xl transition-all active:scale-[0.98] cursor-pointer self-start sm:self-auto"
+            disabled={exporting}
+            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm px-4 py-2.5 rounded-xl transition-all active:scale-[0.98] cursor-pointer self-start sm:self-auto disabled:opacity-60"
           >
-            <FileSpreadsheet className="h-4.5 w-4.5" />
-            <span>Exportar CSV / Excel</span>
+            {exporting ? (
+              <>
+                <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                <span>Gerando .xlsx...</span>
+              </>
+            ) : (
+              <>
+                <FileSpreadsheet className="h-4.5 w-4.5" />
+                <span>Exportar Excel (.xlsx)</span>
+              </>
+            )}
           </button>
         )}
       </div>
@@ -201,7 +178,13 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
             <Filter className="h-4 w-4 text-amber-400" />
             <span>Filtros de Busca & Gestão</span>
           </div>
-          {(searchText || dateFrom || dateTo || filterTipo !== 'todos' || filterStatus !== 'todos' || filterEmpresa !== 'todos') && (
+          {(searchText ||
+            dateFrom ||
+            dateTo ||
+            filterTipo !== 'todos' ||
+            filterStatus !== 'todos' ||
+            filterEmpresa !== 'todos' ||
+            filterRegiao !== 'todos') && (
             <button
               onClick={handleResetFilters}
               className="text-xs text-amber-400 hover:underline font-semibold cursor-pointer"
@@ -219,7 +202,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
               <input
                 type="text"
-                placeholder="CTO, Técnico, OS, Endereço ou Provedor..."
+                placeholder="CTO, Técnico, OS, Bairro, Região, Endereço..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 className="w-full h-10 pl-10 pr-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 placeholder:text-zinc-650 focus:outline-none focus:ring-1 focus:ring-amber-500/50 font-medium"
@@ -288,14 +271,14 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
             </select>
           </div>
 
-          {/* Provedor / Empresa (se houver empresas cadastradas) */}
+          {/* Provedor / Empresa */}
           {empresas.length > 0 && (
-            <div className="space-y-1.5 xl:col-span-6">
+            <div className="space-y-1.5 xl:col-span-3">
               <label className="text-zinc-500 text-xs font-bold uppercase tracking-wider block">Provedor / Empresa</label>
               <select
                 value={filterEmpresa}
                 onChange={(e) => setFilterEmpresa(e.target.value)}
-                className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500/50 font-medium max-w-sm"
+                className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500/50 font-medium"
               >
                 <option value="todos">Todos os provedores</option>
                 {empresas.map((emp) => (
@@ -306,6 +289,23 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
               </select>
             </div>
           )}
+
+          {/* Região */}
+          <div className={`space-y-1.5 ${empresas.length > 0 ? 'xl:col-span-3' : 'xl:col-span-6'}`}>
+            <label className="text-zinc-500 text-xs font-bold uppercase tracking-wider block">Região</label>
+            <select
+              value={filterRegiao}
+              onChange={(e) => setFilterRegiao(e.target.value)}
+              className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500/50 font-medium"
+            >
+              <option value="todos">Todas as regiões</option>
+              {regioesDisponiveis.map((reg) => (
+                <option key={reg} value={reg}>
+                  {reg}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -318,70 +318,106 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-zinc-800 bg-zinc-900/60">
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">OS</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">CTO/CEO</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Potência</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Provedor</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Local</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status</th>
-                  <th className="text-right px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Ação</th>
+                <tr className="border-b border-zinc-800 bg-zinc-900/60 whitespace-nowrap">
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">OS</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">CTO/CEO</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Provedor</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Região</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Bairro</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Endereço</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico</th>
+                  <th className="text-right px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Metros</th>
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Potência</th>
+                  {MATERIAIS_LANCAMENTO.map((mat) => (
+                    <th
+                      key={mat.key}
+                      className="text-right px-3 py-3 text-[11px] font-bold uppercase tracking-wider text-indigo-400/90"
+                    >
+                      {mat.label}
+                    </th>
+                  ))}
+                  <th className="text-left px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status</th>
+                  <th className="text-right px-3.5 py-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Ação</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((os) => {
                   const statusStyle = STATUS_STYLES[os.status] || STATUS_STYLES.aberta
+                  const lancamento = isTipoLancamento(os.tipo_servico)
                   return (
                     <tr
                       key={os.id}
                       onClick={() => router.push(`/admin/os/${os.id}`)}
                       className="border-b border-zinc-800/50 hover:bg-zinc-800/30 cursor-pointer transition-colors group"
                     >
-                      <td className="px-5 py-3.5 text-zinc-400 font-medium whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">
                         {new Date(os.created_at).toLocaleDateString('pt-BR')}
                       </td>
-                      <td className="px-5 py-3.5 text-zinc-200 font-bold whitespace-nowrap group-hover:text-amber-400 transition-colors">
+                      <td className="px-3.5 py-2.5 text-zinc-200 font-bold whitespace-nowrap group-hover:text-amber-400 transition-colors">
                         {os.os_numero || '—'}
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}
                         >
                           {getTipoServicoLabel(os.tipo_servico)}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-amber-400 font-bold whitespace-nowrap">
-                        {os.cto_numero ? `${os.cto_numero}` : '—'}
+                      <td className="px-3.5 py-2.5 text-amber-400 font-bold whitespace-nowrap">
+                        {os.cto_numero || '—'}
                       </td>
-                      <td className="px-5 py-3.5 font-semibold whitespace-nowrap text-zinc-300">
+                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">
+                        {os.empresa?.nome || '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
+                        {os.regiao || '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
+                        {os.bairro || '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium max-w-[200px] truncate" title={os.endereco}>
+                        {os.endereco}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
+                        {os.tecnico?.nome || 'Sem técnico'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right text-zinc-300 font-mono font-semibold whitespace-nowrap">
+                        {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} m` : '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap text-zinc-300">
                         {os.potencia != null ? (
-                          <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-xs font-mono">
+                          <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-[11px] font-mono">
                             {os.potencia} dBm
                           </span>
                         ) : (
                           <span className="text-zinc-600">—</span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-zinc-300 font-medium whitespace-nowrap">
-                        {os.tecnico?.nome || 'Sem técnico'}
-                      </td>
-                      <td className="px-5 py-3.5 text-zinc-400 font-medium whitespace-nowrap">
-                        {os.empresa?.nome || '—'}
-                      </td>
-                      <td className="px-5 py-3.5 text-zinc-400 font-medium max-w-[200px] truncate" title={os.endereco}>
-                        {os.endereco}
-                      </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border ${statusStyle.classes}`}>
+                      {MATERIAIS_LANCAMENTO.map((mat) => {
+                        const val = os[mat.key]
+                        return (
+                          <td
+                            key={mat.key}
+                            className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap"
+                          >
+                            {lancamento || val != null ? (
+                              <span className="text-indigo-300">{val ?? 0}</span>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                        )
+                      })}
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}>
                           {statusStyle.label}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 group-hover:underline">
                           <Edit3 className="h-3.5 w-3.5" />
                           <span>Editar</span>
