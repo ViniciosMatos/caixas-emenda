@@ -382,80 +382,112 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
                 {filtered.map((os) => {
                   const statusStyle = STATUS_STYLES[os.status] || STATUS_STYLES.aberta
                   const lancamento = isTipoLancamento(os.tipo_servico)
+                  const osHref = `/admin/os/${os.id}`
                   return (
                     <tr
                       key={os.id}
-                      onClick={() => window.open(`/admin/os/${os.id}`, '_blank', 'noopener,noreferrer')}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest('a')) return
+                        window.open(osHref, '_blank', 'noopener,noreferrer')
+                      }}
                       className="border-b border-zinc-800/50 hover:bg-zinc-800/30 cursor-pointer transition-colors group"
                     >
-                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">
-                        {new Date(os.created_at).toLocaleDateString('pt-BR')}
+                      <td className="p-0 text-zinc-400 font-medium whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {new Date(os.created_at).toLocaleDateString('pt-BR')}
+                        </a>
                       </td>
-                      <td className="px-3.5 py-2.5 text-zinc-200 font-bold whitespace-nowrap group-hover:text-amber-400 transition-colors">
-                        {os.os_numero || '—'}
+                      <td className="p-0 text-zinc-200 font-bold whitespace-nowrap group-hover:text-amber-400 transition-colors">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.os_numero || '—'}
+                        </a>
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}
-                        >
-                          {getTipoServicoLabel(os.tipo_servico)}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-2.5 text-amber-400 font-bold whitespace-nowrap">
-                        {os.cto_numero || '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">
-                        {os.empresa?.nome || '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
-                        {os.regiao || '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
-                        {os.bairro || '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-zinc-400 font-medium max-w-[200px] truncate" title={os.endereco}>
-                        {os.endereco}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-zinc-300 font-medium whitespace-nowrap">
-                        {os.tecnico?.nome || 'Sem técnico'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-right text-zinc-300 font-mono font-semibold whitespace-nowrap">
-                        {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} m` : '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap text-zinc-300">
-                        {os.potencia != null ? (
-                          <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-[11px] font-mono">
-                            {os.potencia} dBm
+                      <td className="p-0 whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          <span
+                            className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${getTipoServicoBadgeClasses(os.tipo_servico)}`}
+                          >
+                            {getTipoServicoLabel(os.tipo_servico)}
                           </span>
-                        ) : (
-                          <span className="text-zinc-600">—</span>
-                        )}
+                        </a>
+                      </td>
+                      <td className="p-0 text-amber-400 font-bold whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.cto_numero || '—'}
+                        </a>
+                      </td>
+                      <td className="p-0 text-zinc-400 font-medium whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.empresa?.nome || '—'}
+                        </a>
+                      </td>
+                      <td className="p-0 text-zinc-300 font-medium whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.regiao || '—'}
+                        </a>
+                      </td>
+                      <td className="p-0 text-zinc-300 font-medium whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.bairro || '—'}
+                        </a>
+                      </td>
+                      <td className="p-0 text-zinc-400 font-medium max-w-[200px]" title={os.endereco}>
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5 truncate">
+                          {os.endereco}
+                        </a>
+                      </td>
+                      <td className="p-0 text-zinc-300 font-medium whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.tecnico?.nome || 'Sem técnico'}
+                        </a>
+                      </td>
+                      <td className="p-0 text-right text-zinc-300 font-mono font-semibold whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.metros_cabo_utilizados != null ? `${os.metros_cabo_utilizados} m` : '—'}
+                        </a>
+                      </td>
+                      <td className="p-0 font-semibold whitespace-nowrap text-zinc-300">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          {os.potencia != null ? (
+                            <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-[11px] font-mono">
+                              {os.potencia} dBm
+                            </span>
+                          ) : (
+                            <span className="text-zinc-600">—</span>
+                          )}
+                        </a>
                       </td>
                       {MATERIAIS_LANCAMENTO.map((mat) => {
                         const val = os[mat.key]
                         return (
                           <td
                             key={mat.key}
-                            className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap"
+                            className="p-0 text-right font-mono font-bold whitespace-nowrap"
                           >
-                            {lancamento || val != null ? (
-                              <span className="text-indigo-300">{val ?? 0}</span>
-                            ) : (
-                              <span className="text-zinc-600">—</span>
-                            )}
+                            <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3 py-2.5">
+                              {lancamento || val != null ? (
+                                <span className="text-indigo-300">{val ?? 0}</span>
+                              ) : (
+                                <span className="text-zinc-600">—</span>
+                              )}
+                            </a>
                           </td>
                         )
                       })}
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}>
-                          {statusStyle.label}
-                        </span>
+                      <td className="p-0 whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}>
+                            {statusStyle.label}
+                          </span>
+                        </a>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 group-hover:underline">
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>Editar</span>
-                        </span>
+                      <td className="p-0 text-right whitespace-nowrap">
+                        <a href={osHref} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2.5">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 group-hover:underline">
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Editar</span>
+                          </span>
+                        </a>
                       </td>
                     </tr>
                   )
