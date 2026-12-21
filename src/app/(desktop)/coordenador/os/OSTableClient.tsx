@@ -1,7 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useMemo, useEffect } from 'react'
 import { Search, Calendar, ClipboardList, FileSpreadsheet, Loader2 } from 'lucide-react'
 import type { OSRow } from './page'
 import { exportOrdensServicoXLSX } from '@/lib/exportOSExcel'
@@ -19,14 +18,44 @@ interface Props {
 }
 
 export default function OSTableClient({ ordens }: Props) {
-  const router = useRouter()
   // Estado dos filtros
   const [searchText, setSearchText] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [filterTipo, setFilterTipo] = useState<string>('todos')
   const [filterRegiao, setFilterRegiao] = useState<string>('todos')
+  const [filtersReady, setFiltersReady] = useState(false)
   const [exporting, setExporting] = useState(false)
+
+  // Restaurar filtros da URL ao montar
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const q = params.get('q')
+    const de = params.get('de')
+    const ate = params.get('ate')
+    const tipo = params.get('tipo')
+    const regiao = params.get('regiao')
+    if (q) setSearchText(q)
+    if (de) setDateFrom(de)
+    if (ate) setDateTo(ate)
+    if (tipo) setFilterTipo(tipo)
+    if (regiao) setFilterRegiao(regiao)
+    setFiltersReady(true)
+  }, [])
+
+  // Sincronizar filtros na URL sem recarregar a página
+  useEffect(() => {
+    if (!filtersReady) return
+    const params = new URLSearchParams()
+    if (searchText) params.set('q', searchText)
+    if (dateFrom) params.set('de', dateFrom)
+    if (dateTo) params.set('ate', dateTo)
+    if (filterTipo !== 'todos') params.set('tipo', filterTipo)
+    if (filterRegiao !== 'todos') params.set('regiao', filterRegiao)
+    const qs = params.toString()
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+    window.history.replaceState(null, '', nextUrl)
+  }, [filtersReady, searchText, dateFrom, dateTo, filterTipo, filterRegiao])
 
   const regioesDisponiveis = useMemo(() => {
     const set = new Set<string>()
@@ -237,7 +266,7 @@ export default function OSTableClient({ ordens }: Props) {
                   return (
                     <tr
                       key={os.id}
-                      onClick={() => router.push(`/coordenador/os/${os.id}`)}
+                      onClick={() => window.open(`/coordenador/os/${os.id}`, '_blank', 'noopener,noreferrer')}
                       className="border-b border-zinc-800/50 hover:bg-zinc-800/30 cursor-pointer transition-colors"
                     >
                       <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">

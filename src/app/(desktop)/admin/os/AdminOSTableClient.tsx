@@ -1,7 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useMemo, useEffect } from 'react'
 import {
   Search,
   Calendar,
@@ -29,8 +28,6 @@ interface Props {
 }
 
 export default function AdminOSTableClient({ ordens, empresas }: Props) {
-  const router = useRouter()
-
   // Estado dos filtros
   const [searchText, setSearchText] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -39,7 +36,44 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
   const [filterStatus, setFilterStatus] = useState<string>('todos')
   const [filterEmpresa, setFilterEmpresa] = useState<string>('todos')
   const [filterRegiao, setFilterRegiao] = useState<string>('todos')
+  const [filtersReady, setFiltersReady] = useState(false)
   const [exporting, setExporting] = useState(false)
+
+  // Restaurar filtros da URL ao montar
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const q = params.get('q')
+    const de = params.get('de')
+    const ate = params.get('ate')
+    const tipo = params.get('tipo')
+    const status = params.get('status')
+    const empresa = params.get('empresa')
+    const regiao = params.get('regiao')
+    if (q) setSearchText(q)
+    if (de) setDateFrom(de)
+    if (ate) setDateTo(ate)
+    if (tipo) setFilterTipo(tipo)
+    if (status) setFilterStatus(status)
+    if (empresa) setFilterEmpresa(empresa)
+    if (regiao) setFilterRegiao(regiao)
+    setFiltersReady(true)
+  }, [])
+
+  // Sincronizar filtros na URL sem recarregar a página
+  useEffect(() => {
+    if (!filtersReady) return
+    const params = new URLSearchParams()
+    if (searchText) params.set('q', searchText)
+    if (dateFrom) params.set('de', dateFrom)
+    if (dateTo) params.set('ate', dateTo)
+    if (filterTipo !== 'todos') params.set('tipo', filterTipo)
+    if (filterStatus !== 'todos') params.set('status', filterStatus)
+    if (filterEmpresa !== 'todos') params.set('empresa', filterEmpresa)
+    if (filterRegiao !== 'todos') params.set('regiao', filterRegiao)
+    const qs = params.toString()
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+    window.history.replaceState(null, '', nextUrl)
+  }, [filtersReady, searchText, dateFrom, dateTo, filterTipo, filterStatus, filterEmpresa, filterRegiao])
 
   const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
     aberta: { label: 'Aberta', classes: 'bg-zinc-700/30 text-zinc-300 border-zinc-600/30' },
@@ -351,7 +385,7 @@ export default function AdminOSTableClient({ ordens, empresas }: Props) {
                   return (
                     <tr
                       key={os.id}
-                      onClick={() => router.push(`/admin/os/${os.id}`)}
+                      onClick={() => window.open(`/admin/os/${os.id}`, '_blank', 'noopener,noreferrer')}
                       className="border-b border-zinc-800/50 hover:bg-zinc-800/30 cursor-pointer transition-colors group"
                     >
                       <td className="px-3.5 py-2.5 text-zinc-400 font-medium whitespace-nowrap">
