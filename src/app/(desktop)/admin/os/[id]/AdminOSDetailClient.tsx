@@ -27,6 +27,7 @@ import {
   Package,
 } from 'lucide-react'
 import type { AdminOSDetail } from './page'
+import { updateAdminOS } from '../../admin-actions'
 import { extrairParLocalizacoes, LOCALIZACAO_LABELS, type OSLocalizacao } from '@/lib/localizacoes'
 import { OSLocalizacoesMap } from '@/components/desktop/OSLocalizacoesMap'
 import {
@@ -370,50 +371,10 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
         payload.closed_at = null
       }
 
-      let { error: osUpdateError } = await supabase
-        .from('ordens_servico')
-        .update(payload)
-        .eq('id', os.id)
-
-      if (osUpdateError && (osUpdateError.message?.toLowerCase().includes('bairro') || osUpdateError.message?.toLowerCase().includes('regiao') || osUpdateError.message?.includes('42703'))) {
-        console.warn('Coluna bairro/regiao não encontrada no Supabase, tentando update sem elas:', osUpdateError.message)
-        const payloadSemExtra = { ...payload }
-        delete payloadSemExtra.bairro
-        delete payloadSemExtra.regiao
-        const retry = await supabase
-          .from('ordens_servico')
-          .update(payloadSemExtra)
-          .eq('id', os.id)
-        osUpdateError = retry.error
-      }
-
-      if (osUpdateError) throw osUpdateError
-
-      // 1b. Atualizar localizações na tabela `os_localizacoes`
-      const { error: delLocErr } = await supabase
-        .from('os_localizacoes')
-        .delete()
-        .eq('os_id', os.id)
-
-      if (delLocErr) throw delLocErr
-
-      if (updatedLocalizacoes.length > 0) {
-        const { error: insLocErr } = await supabase
-          .from('os_localizacoes')
-          .insert(
-            updatedLocalizacoes.map((loc) => ({
-              os_id: os.id,
-              tipo: loc.tipo,
-              lat: loc.lat,
-              lng: loc.lng,
-            }))
-          )
-        if (insLocErr) throw insLocErr
-      }
-
-      // 2. Fazer upload e persistir fotos que foram substituídas
+      // 1. Fazer upload das fotos substituídas no Storage (antes de persistir no banco)
       const updatedFotos = [...os.fotos]
       const categoriesToUpload = Object.keys(stagedPhotos)
+      const fotosUpdates: { categoria: string; url_foto: string; existingFotoId?: string }[] = []
 
       for (const categoria of categoriesToUpload) {
         const staged = stagedPhotos[categoria]
@@ -439,35 +400,31 @@ export default function AdminOSDetailClient({ osInitial, tecnicos, empresas }: P
           .from('os-fotos')
           .getPublicUrl(fileName)
 
-        // Verificar se já existia registro dessa categoria no banco
         const existingFoto = updatedFotos.find((f) => f.categoria === categoria)
-
         if (existingFoto) {
-          // Atualiza a URL da foto existente no banco
-          const { error: updateFotoErr } = await supabase
-            .from('os_fotos')
-            .update({ url_foto: publicUrl })
-            .eq('id', existingFoto.id)
-
-          if (updateFotoErr) throw updateFotoErr
           existingFoto.url_foto = publicUrl
-        } else {
-          // Insere novo registro para a categoria
-          const { data: inserted, error: insertFotoErr } = await supabase
-            .from('os_fotos')
-            .insert({
-              os_id: os.id,
-              url_foto: publicUrl,
-              categoria: categoria,
-            })
-            .select()
-            .single()
-
-          if (insertFotoErr) throw insertFotoErr
-          if (inserted) {
-            updatedFotos.push(inserted)
-          }
         }
+        fotosUpdates.push({
+          categoria,
+          url_foto: publicUrl,
+          existingFotoId: existingFoto?.id,
+        })
+      }
+
+      // 2. Persistir O.S., localizações e metadados de fotos via Server Action (admin client)
+      const result = await updateAdminOS({
+        osId: os.id,
+        payload,
+        localizacoes: updatedLocalizacoes.map((loc) => ({
+          tipo: loc.tipo,
+          lat: loc.lat,
+          lng: loc.lng,
+        })),
+        fotosUpdates,
+      })
+
+      if (result.insertedFotos.length > 0) {
+        updatedFotos.push(...result.insertedFotos)
       }
 
       // 3. Atualizar estado local

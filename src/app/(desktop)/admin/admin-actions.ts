@@ -289,3 +289,108 @@ export async function toggleTecnicoEmpresaAtivo(
   revalidatePath('/admin/tecnicos')
   return { success: true }
 }
+
+// ─── ATUALIZAÇÃO DE ORDEM DE SERVIÇO (ADMIN) ─────────────────────────────────
+
+export async function updateAdminOS(input: {
+  osId: string
+  payload: Record<string, unknown>
+  localizacoes: { tipo: string; lat: number; lng: number }[]
+  fotosUpdates: { categoria: string; url_foto: string; existingFotoId?: string }[]
+}) {
+  const { userSupabase } = await requireAdmin()
+  const client = serviceRoleKey ? getAdminClient() : userSupabase
+
+  const { osId, payload, localizacoes, fotosUpdates } = input
+
+  // 1. Atualizar campos da Ordem de Serviço
+  let { error: osUpdateError } = await client
+    .from('ordens_servico')
+    .update(payload)
+    .eq('id', osId)
+
+  if (
+    osUpdateError &&
+    (osUpdateError.message?.toLowerCase().includes('bairro') ||
+      osUpdateError.message?.toLowerCase().includes('regiao') ||
+      osUpdateError.message?.includes('42703'))
+  ) {
+    const payloadSemExtra = { ...payload }
+    delete payloadSemExtra.bairro
+    delete payloadSemExtra.regiao
+    const retry = await client
+      .from('ordens_servico')
+      .update(payloadSemExtra)
+      .eq('id', osId)
+    osUpdateError = retry.error
+  }
+
+  if (osUpdateError) {
+    throw new Error(osUpdateError.message)
+  }
+
+  // 2. Atualizar localizações na tabela `os_localizacoes`
+  const { error: delLocErr } = await client
+    .from('os_localizacoes')
+    .delete()
+    .eq('os_id', osId)
+
+  if (delLocErr) {
+    throw new Error(delLocErr.message)
+  }
+
+  if (localizacoes.length > 0) {
+    const { error: insLocErr } = await client
+      .from('os_localizacoes')
+      .insert(
+        localizacoes.map((loc) => ({
+          os_id: osId,
+          tipo: loc.tipo,
+          lat: loc.lat,
+          lng: loc.lng,
+        }))
+      )
+
+    if (insLocErr) {
+      throw new Error(insLocErr.message)
+    }
+  }
+
+  // 3. Persistir metadados das fotos substituídas/adicionadas
+  const insertedFotos: { id: string; url_foto: string; categoria: string; created_at?: string }[] = []
+
+  for (const foto of fotosUpdates) {
+    if (foto.existingFotoId) {
+      const { error: updateFotoErr } = await client
+        .from('os_fotos')
+        .update({ url_foto: foto.url_foto })
+        .eq('id', foto.existingFotoId)
+
+      if (updateFotoErr) {
+        throw new Error(updateFotoErr.message)
+      }
+    } else {
+      const { data: inserted, error: insertFotoErr } = await client
+        .from('os_fotos')
+        .insert({
+          os_id: osId,
+          url_foto: foto.url_foto,
+          categoria: foto.categoria,
+        })
+        .select()
+        .single()
+
+      if (insertFotoErr) {
+        throw new Error(insertFotoErr.message)
+      }
+      if (inserted) {
+        insertedFotos.push(inserted)
+      }
+    }
+  }
+
+  revalidatePath('/admin/os')
+  revalidatePath(`/admin/os/${osId}`)
+
+  return { success: true, insertedFotos }
+}
